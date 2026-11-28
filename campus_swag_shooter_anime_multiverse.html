@@ -1,0 +1,3362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Campus Swag Shooter: Anime Multiverse — Battle Royale</title>
+  <!-- Primary & Fallback Three.js r128 CDNs (Zero external CSS/Font dependencies for GitHub Pages reliability) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+          onerror="this.onerror=null;this.src='https://unpkg.com/three@0.128.0/build/three.min.js';"></script>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --panel-bg: linear-gradient(135deg, rgba(13, 20, 36, 0.90) 0%, rgba(7, 11, 20, 0.95) 100%);
+      --cyan: #38bdf8;
+      --cyan-glow: rgba(56, 189, 248, 0.45);
+      --rose: #f43f5e;
+      --amber: #facc15;
+      --emerald: #10b981;
+      --purple: #c084fc;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-subtle: rgba(148, 163, 184, 0.22);
+      --border-cyan: rgba(56, 189, 248, 0.45);
+      --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-display: "Trebuchet MS", "Arial Black", Impact, system-ui, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+    }
+
+    .hidden { display: none !important; }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+    ::-webkit-scrollbar-thumb { background: var(--cyan); border-radius: 999px; }
+
+    .cyber-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-cyan);
+      box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: 14px;
+    }
+
+    .cyber-btn {
+      cursor: pointer;
+      border: none;
+      color: var(--text-main);
+      font-family: inherit;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .cyber-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 16px var(--cyan-glow);
+    }
+    .cyber-btn:active {
+      transform: scale(0.96);
+    }
+
+    .font-anime {
+      font-family: var(--font-display);
+      letter-spacing: 0.04em;
+    }
+
+    /* Screen Vignettes & Floating Damage */
+    #damage-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      background: radial-gradient(circle, transparent 52%, rgba(239, 68, 68, 0.68) 100%);
+      opacity: 0;
+      transition: opacity 0.15s ease-out;
+    }
+    #storm-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      background: radial-gradient(circle, transparent 48%, rgba(168, 85, 247, 0.55) 100%);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    #floating-dmg-container {
+      position: fixed;
+      inset: 0;
+      z-index: 22;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    @keyframes floatUpFade {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(1.22); }
+      70% { opacity: 1; transform: translate(-50%, -36px) scale(1.0); }
+      100% { opacity: 0; transform: translate(-50%, -54px) scale(0.88); }
+    }
+    .dmg-float {
+      position: absolute;
+      pointer-events: none;
+      font-family: var(--font-display);
+      font-weight: 900;
+      animation: floatUpFade 0.85s ease-out forwards;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+    }
+
+    @keyframes hitPop {
+      0% { transform: translate(-50%, -50%) scale(1.55); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(1.0); opacity: 0; }
+    }
+    .hitmarker-active {
+      animation: hitPop 0.22s ease-out forwards;
+    }
+
+    @keyframes firePulse {
+      0%, 100% { box-shadow: 0 0 20px rgba(244, 63, 94, 0.65), inset 0 0 14px rgba(255, 255, 255, 0.28); }
+      50% { box-shadow: 0 0 32px rgba(244, 63, 94, 0.95), inset 0 0 20px rgba(255, 255, 255, 0.45); }
+    }
+
+    @keyframes ejectPulse {
+      0%, 100% { transform: translateX(-50%) scale(1); box-shadow: 0 0 24px rgba(250, 204, 21, 0.7); }
+      50% { transform: translateX(-50%) scale(1.05); box-shadow: 0 0 38px rgba(250, 204, 21, 1); }
+    }
+
+    /* =========================================================================
+       4-STAGE TACTICAL SCOPE OVERLAY (2X RED DOT / 4X / 8X THERMAL SNIPER)
+    ========================================================================= */
+    #scope-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .scope-vignette-4x {
+      background: radial-gradient(circle at center, transparent 34%, rgba(4, 7, 15, 0.94) 56%);
+    }
+    .scope-vignette-8x {
+      background: radial-gradient(circle at center, rgba(16, 185, 129, 0.08) 0%, transparent 30%, rgba(2, 6, 14, 0.98) 49%);
+    }
+    .scope-ring {
+      position: relative;
+      width: min(74vmin, 460px);
+      height: min(74vmin, 460px);
+      border-radius: 50%;
+      border: 2.5px solid rgba(56, 189, 248, 0.8);
+      box-shadow: 0 0 30px rgba(56, 189, 248, 0.35), inset 0 0 25px rgba(56, 189, 248, 0.25);
+    }
+    .scope-line-h {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: linear-gradient(90deg, rgba(56,189,248,0.2), rgba(244,63,94,0.95), rgba(56,189,248,0.2));
+    }
+    .scope-line-v {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: linear-gradient(180deg, rgba(56,189,248,0.2), rgba(244,63,94,0.95), rgba(56,189,248,0.2));
+    }
+    .scope-rangefinder {
+      position: absolute;
+      bottom: 14%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: rgba(7, 11, 20, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      font-family: var(--font-display);
+      font-size: 11px;
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       AEROPLANE DROP & PARACHUTE LANDING OVERLAY
+    ========================================================================= */
+    #plane-drop-banner {
+      position: fixed;
+      bottom: 135px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 28;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    #btn-eject-plane {
+      padding: 14px 32px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #facc15, #f97316);
+      color: #070b14;
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      border: 3px solid #fff;
+      cursor: pointer;
+      animation: ejectPulse 1.4s infinite ease-in-out;
+    }
+    #skydive-hud {
+      position: fixed;
+      top: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 26;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(7, 11, 20, 0.86);
+      border: 1px solid #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      font-weight: 800;
+      pointer-events: auto;
+    }
+
+    /* =========================================================================
+       UNIVERSAL TOUCH / MOBILE / TABLET ERGONOMIC CONTROLS
+    ========================================================================= */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+    }
+    #left-touch-zone {
+      position: absolute;
+      left: 0;
+      top: 220px;
+      bottom: 0;
+      width: 42vw;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #right-touch-zone {
+      position: absolute;
+      right: 0;
+      top: 66px;
+      bottom: 0;
+      width: 58vw;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    body.touch-swapped #right-touch-zone { right: auto; left: 0; }
+
+    .joystick-zone {
+      position: absolute;
+      left: max(26px, env(safe-area-inset-left, 26px));
+      bottom: max(26px, env(safe-area-inset-bottom, 26px));
+      width: clamp(118px, 15vw, 134px);
+      height: clamp(118px, 15vw, 134px);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(15, 23, 42, 0.28) 0%, rgba(15, 23, 42, 0.62) 100%);
+      border: 2px solid rgba(56, 189, 248, 0.48);
+      box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.16), 0 6px 20px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    #joy-left.active { border-color: rgba(56, 189, 248, 0.92); }
+    #joy-left.sprint-locked {
+      border-color: #facc15;
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.55), inset 0 0 16px rgba(250, 204, 21, 0.25);
+    }
+    .sprint-lock-badge {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(250, 204, 21, 0.65);
+      color: #fde047;
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      opacity: 0.65;
+      white-space: nowrap;
+    }
+    #joy-left.sprint-locked .sprint-lock-badge {
+      opacity: 1;
+      background: #facc15;
+      color: #070b14;
+    }
+    .joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 48px;
+      height: 48px;
+      margin: -24px 0 0 -24px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7);
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.75);
+      pointer-events: none;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .joystick-knob.dragging { transition: none; }
+
+    /* Left-Hand Claw Fire & Medkit Triggers */
+    #t-fire-left {
+      position: absolute;
+      left: max(26px, env(safe-area-inset-left, 26px));
+      bottom: max(176px, calc(env(safe-area-inset-bottom, 26px) + 148px));
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(244, 63, 94, 0.9), rgba(136, 19, 55, 0.95));
+      border: 2px solid #fda4af;
+      color: #fff;
+      font-family: var(--font-display);
+      font-size: 9.5px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 16px rgba(244, 63, 94, 0.55);
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+    }
+    #t-medkit {
+      position: absolute;
+      left: max(92px, calc(env(safe-area-inset-left, 26px) + 66px));
+      bottom: max(176px, calc(env(safe-area-inset-bottom, 26px) + 148px));
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(6, 78, 59, 0.9);
+      border: 2px solid #34d399;
+      color: #a7f3d0;
+      font-family: var(--font-display);
+      font-size: 8.5px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* Bottom-Right Ergonomic Combat Arc (FIRE, SCOPE 1x/2x/4x/8x, JUMP, SLIDE, SKILL, ULT) */
+    .combat-arc-cluster {
+      position: absolute;
+      right: max(24px, env(safe-area-inset-right, 24px));
+      bottom: max(26px, env(safe-area-inset-bottom, 26px));
+      width: 250px;
+      height: 230px;
+      pointer-events: none;
+    }
+    #t-fire-main {
+      position: absolute;
+      right: 4px;
+      bottom: 6px;
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fb7185 0%, #e11d48 58%, #881337 100%);
+      border: 3px solid #ffe4e6;
+      color: #fff;
+      font-family: var(--font-display);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+      animation: firePulse 2.1s infinite ease-in-out;
+    }
+    #t-fire-main:active, #t-fire-main.active {
+      transform: scale(0.91);
+      filter: brightness(1.22);
+    }
+
+    .arc-btn {
+      position: absolute;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid rgba(56, 189, 248, 0.65);
+      color: #f8fafc;
+      font-family: var(--font-display);
+      font-size: 9px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.1;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+      pointer-events: auto;
+      touch-action: none;
+      cursor: pointer;
+    }
+    .arc-btn:active, .arc-btn.active {
+      transform: scale(0.92);
+      background: rgba(56, 189, 248, 0.45);
+      border-color: #fff;
+    }
+
+    #t-scope  { right: 86px;  bottom: 84px;  width: 56px; height: 56px; border-color: #22d3ee; color: #a5f3fc; background: rgba(8, 47, 73, 0.92); }
+    #t-jump   { right: 14px;  bottom: 106px; border-color: #38bdf8; color: #7dd3fc; }
+    #t-slide  { right: 104px; bottom: 14px;  border-color: #34d399; color: #6ee7b7; }
+    #t-skill  { right: 152px; bottom: 70px;  width: 52px; height: 52px; border-color: #facc15; color: #fde047; background: rgba(30, 27, 18, 0.92); }
+    #t-ult    { right: 136px; bottom: 136px; width: 54px; height: 54px; border-color: #f43f5e; color: #fda4af; background: rgba(36, 14, 24, 0.92); }
+    #t-reload { right: 72px;  bottom: 152px; width: 44px; height: 44px; font-size: 9px; border-color: #94a3b8; }
+    #t-melee  { right: 166px; bottom: 12px;  width: 46px; height: 46px; font-size: 9px; border-color: #fbbf24; color: #fde68a; }
+
+    body.touch-active .hud-vitals {
+      bottom: auto;
+      top: 158px;
+      left: 12px;
+      min-width: 205px;
+      padding: 8px 10px;
+    }
+    body.touch-active .hud-weapons {
+      bottom: max(256px, calc(env(safe-area-inset-bottom, 26px) + 228px));
+      right: max(14px, env(safe-area-inset-right, 14px));
+      min-width: 175px;
+      padding: 8px 10px;
+    }
+    body.touch-active .hud-abilities {
+      bottom: auto;
+      top: 66px;
+    }
+
+    /* =========================================================================
+       FREE FIRE MAX-STYLE FULL-SCREEN 3D LOBBY & SWAG SHOWCASE
+    ========================================================================= */
+    #lobby-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+      pointer-events: none;
+    }
+    .lobby-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+    }
+    .brand-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #facc15, #f43f5e);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: 18px;
+      color: #070b14;
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+    }
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #fff, #fde047, #7dd3fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .badge-pill {
+      font-size: 10px;
+      font-weight: 900;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.22);
+      border: 1px solid #facc15;
+      color: #fde047;
+    }
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+    .nav-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 11px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border-radius: 12px;
+    }
+    .profile-card {
+      padding: 7px 12px;
+      border-radius: 12px;
+    }
+    .name-input {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 2px 7px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      width: 105px;
+      outline: none;
+    }
+    .lobby-main {
+      flex: 1;
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      gap: 14px;
+      margin: 10px 0;
+      overflow: hidden;
+    }
+    .lobby-col {
+      width: 345px;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      pointer-events: auto;
+      padding-right: 2px;
+    }
+    .panel-pad { padding: 12px; }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .hero-card {
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border-subtle);
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .hero-card.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--cyan);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.3);
+    }
+    .stat-box {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 11px;
+    }
+    .skin-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      cursor: pointer;
+    }
+    .skin-dot.active {
+      border-color: #fff;
+      transform: scale(1.16);
+      box-shadow: 0 0 10px #facc15;
+    }
+    .mode-card {
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border-subtle);
+      text-align: left;
+    }
+    .mode-card.active {
+      background: rgba(250, 204, 21, 0.18);
+      border-color: #facc15;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.28);
+    }
+    .deploy-btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #facc15, #f97316, #e11d48);
+      color: #fff;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+      font-size: 16px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      box-shadow: 0 8px 26px rgba(249, 115, 22, 0.48);
+    }
+    .turntable-hint {
+      align-self: flex-end;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(7, 11, 20, 0.75);
+      border: 1px solid rgba(250, 204, 21, 0.4);
+      font-size: 11px;
+      color: #fef08a;
+      pointer-events: none;
+    }
+
+    @media (max-width: 900px) {
+      .lobby-main { flex-direction: column; overflow-y: auto; pointer-events: auto; }
+      .lobby-col { width: 100%; overflow-y: visible; }
+      .turntable-hint { display: none; }
+    }
+
+    /* =========================================================================
+       IN-GAME HUD
+    ========================================================================= */
+    #game-hud {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .hud-top-center {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .scoreboard-pill {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 6px 16px;
+      border-radius: 14px;
+    }
+    .hud-radar-wrap {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .radar-box {
+      position: relative;
+      width: 136px;
+      height: 136px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid rgba(56, 189, 248, 0.65);
+    }
+    #minimap-canvas { width: 100%; height: 100%; display: block; }
+    .hud-top-right {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      max-width: 300px;
+    }
+    .hud-sys-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+    }
+    .mini-hud-btn {
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      font-size: 10.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .kill-item {
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: rgba(7, 11, 20, 0.86);
+      border-left: 3px solid #facc15;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    #crosshair-wrapper {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      height: 34px;
+      pointer-events: none;
+    }
+    .ch-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      margin: -2.5px 0 0 -2.5px;
+      border-radius: 50%;
+      background: #facc15;
+      box-shadow: 0 0 8px #facc15;
+    }
+    .ch-line { position: absolute; background: rgba(255, 255, 255, 0.9); }
+    .ch-top { top: 2px; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); }
+    .ch-bot { bottom: 2px; left: 50%; width: 2px; height: 7px; transform: translateX(-50%); }
+    .ch-left { left: 2px; top: 50%; width: 7px; height: 2px; transform: translateY(-50%); }
+    .ch-right { right: 2px; top: 50%; width: 7px; height: 2px; transform: translateY(-50%); }
+    #hitmarker {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 26px;
+      height: 26px;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+    }
+    #hitmarker::before, #hitmarker::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 24px;
+      height: 3px;
+      background: #f43f5e;
+      box-shadow: 0 0 8px #f43f5e;
+    }
+    #hitmarker::before { transform: translate(-50%, -50%) rotate(45deg); }
+    #hitmarker::after { transform: translate(-50%, -50%) rotate(-45deg); }
+
+    .hud-vitals {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      min-width: 265px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .hero-emblem {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid rgba(250, 204, 21, 0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .bar-track {
+      width: 100%;
+      height: 9px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill-shield { height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.12s ease; }
+    .bar-fill-hp { height: 100%; background: linear-gradient(90deg, #059669, #34d399); transition: width 0.12s ease; }
+    .hud-abilities {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+    }
+    .ability-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+    }
+    .key-cap {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .hud-weapons {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      min-width: 215px;
+      padding: 10px 14px;
+      text-align: right;
+    }
+    .slot-badge {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+      color: var(--text-muted);
+    }
+    .slot-badge.active {
+      background: rgba(250, 204, 21, 0.22);
+      border-color: #facc15;
+      color: #fff;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(7, 11, 20, 0.82);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card { width: 100%; max-width: 460px; padding: 20px; }
+    .modal-card-wide { width: 100%; max-width: 680px; padding: 20px; }
+
+    @media (max-width: 768px) {
+      .radar-box { width: 106px; height: 106px; }
+      body.touch-active .hud-vitals { top: 142px; }
+      #left-touch-zone { top: 205px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- WebGL / CDN Fallback Notice -->
+  <div id="fatal-fallback" class="hidden modal-backdrop" style="z-index: 99;">
+    <div class="cyber-panel modal-card" style="text-align: center;">
+      <h2 class="font-anime" style="color: #fda4af; margin-top: 0;">3D Engine Initialization Notice</h2>
+      <p id="fatal-msg" style="font-size: 13px; color: #cbd5e1; line-height: 1.5;">
+        Unable to initialize WebGL or load Three.js. Ensure hardware acceleration is enabled and refresh the page.
+      </p>
+      <button onclick="location.reload()" class="cyber-btn deploy-btn" style="font-size: 14px; padding: 11px; margin-top: 12px;">
+        ↻ Reload Battle Royale
+      </button>
+    </div>
+  </div>
+
+  <!-- Main 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Screen Effects -->
+  <div id="damage-vignette"></div>
+  <div id="storm-vignette"></div>
+  <div id="floating-dmg-container"></div>
+
+  <!-- 4-Stage Tactical Scope Reticle Overlay (2x Red Dot / 4x / 8x Thermal) -->
+  <div id="scope-overlay" class="hidden">
+    <div id="scope-ring" class="scope-ring">
+      <div class="scope-line-h"></div>
+      <div class="scope-line-v"></div>
+      <div id="scope-rangefinder" class="scope-rangefinder">4X TACTICAL • RANGE: --m</div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       FREE FIRE MAX-STYLE FULL-SCREEN 3D LOBBY & SWAG VAULT
+  ========================================================================== -->
+  <div id="lobby-screen">
+    <header class="lobby-header">
+      <div class="cyber-panel brand-box">
+        <div class="brand-logo">FF</div>
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <h1 class="font-anime brand-title">Campus Swag Shooter</h1>
+            <span class="badge-pill">Bermuda Anime BR</span>
+          </div>
+          <p style="margin: 2px 0 0; font-size: 11px; color: var(--text-muted);">
+            Clock Tower • Peak • Bhimashakti Strip • Campus Quad • Aeroplane Drop
+          </p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="cyber-panel nav-chip" style="color: #fde047; cursor: default;">
+          <span>👑</span>
+          <span id="rank-badge-text">DIAMOND II (2,640 RP)</span>
+        </div>
+
+        <div class="cyber-panel nav-chip" style="color: #34d399; cursor: default;">
+          <span>🔥 BOOYAHS: <strong id="booyah-count">7</strong></span>
+        </div>
+
+        <button id="btn-lobby-touch-toggle" class="cyber-btn cyber-panel nav-chip" style="color: #38bdf8;">
+          <span>🕹️</span>
+          <span id="lobby-touch-label">Controls: Auto</span>
+        </button>
+
+        <button id="btn-lighting-toggle" class="cyber-btn cyber-panel nav-chip" style="color: #fef08a;">
+          <span id="lighting-icon">☀️</span>
+          <span id="lighting-label">Bermuda Day</span>
+        </button>
+
+        <button id="btn-audio-toggle" class="cyber-btn cyber-panel nav-chip" title="Toggle Audio">🔊</button>
+
+        <div class="cyber-panel profile-card">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: rgba(250,204,21,0.22); color: #fde047;">[BOOYAH]</span>
+            <input id="player-name-input" class="name-input" type="text" maxlength="16" value="SwagKingYT" />
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="lobby-main">
+      <!-- Left Column: Anime Hero & Swag Outfit / Scope Loadout -->
+      <div class="lobby-col">
+        <div class="cyber-panel panel-pad">
+          <div class="sec-head">
+            <span class="font-anime" style="color: #fde047;">Anime Hero Character</span>
+            <span style="font-size: 10.5px; color: var(--text-muted);">4 Unique Kits</span>
+          </div>
+          <div id="character-grid" class="grid-2"></div>
+        </div>
+
+        <div class="cyber-panel panel-pad">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+            <div>
+              <span id="hero-archetype" style="font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 7px; border-radius: 6px; background: rgba(56,189,248,0.2); color: #7dd3fc;">Shinobi Rusher</span>
+              <h3 id="hero-name" class="font-anime" style="margin: 4px 0 0; font-size: 17px;">Kaito "ShadowStep" Ren</h3>
+            </div>
+            <div style="text-align: right; font-size: 11px;">
+              <div style="color: var(--text-muted);">HP / Armor</div>
+              <div id="hero-stats-hp" class="font-anime" style="color: #34d399; font-size: 13px;">200 / 100</div>
+            </div>
+          </div>
+          <p id="hero-desc" style="font-size: 11.5px; color: #cbd5e1; margin: 7px 0; line-height: 1.4;"></p>
+
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <div class="stat-box" style="display: flex; justify-content: space-between;">
+              <span style="color: var(--text-muted); font-weight: 600;">Primary Weapon</span>
+              <span id="hero-weapon" class="font-anime" style="color: #fde047;"></span>
+            </div>
+            <div class="stat-box">
+              <div style="display: flex; justify-content: space-between;">
+                <span style="font-weight: 700; color: #38bdf8;">[E] Active Skill</span>
+                <span id="hero-skill-cd" style="color: var(--text-muted);"></span>
+              </div>
+              <div id="hero-skill-desc" style="color: #e2e8f0; margin-top: 2px;"></div>
+            </div>
+            <div class="stat-box">
+              <div style="display: flex; justify-content: space-between;">
+                <span style="font-weight: 700; color: #fda4af;">[Q] Anime Ultimate</span>
+                <span style="color: var(--text-muted);">Overdrive</span>
+              </div>
+              <div id="hero-ult-desc" style="color: #e2e8f0; margin-top: 2px;"></div>
+            </div>
+          </div>
+
+          <div style="margin-top: 10px; padding-top: 9px; border-top: 1px solid #1e293b; display: flex; align-items: center; justify-content: space-between;">
+            <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">Swag Outfit Chroma</span>
+            <div id="skin-selector" style="display: flex; gap: 8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center 3D Stage Drag Hint -->
+      <div class="turntable-hint">🖱️ Drag horizontally to rotate 3D Swag Character</div>
+
+      <!-- Right Column: Bermuda Map, Aeroplane Drop & Deploy -->
+      <div class="lobby-col">
+        <div class="cyber-panel panel-pad">
+          <div class="sec-head">
+            <span class="font-anime" style="color: #fda4af;">Game Mode &amp; Aeroplane Drop</span>
+          </div>
+          <div class="grid-2" id="mode-selector">
+            <button data-mode="br_plane" class="cyber-btn mode-card active">
+              <div class="font-anime" style="font-size: 12px; color: #fde047;">✈️ BR Aeroplane Drop</div>
+              <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">Jump &amp; Parachute to Landmarks</div>
+            </button>
+            <button data-mode="br_quick" class="cyber-btn mode-card">
+              <div class="font-anime" style="font-size: 12px;">⚡ BR Instant Drop</div>
+              <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">Start Directly in Clock Tower</div>
+            </button>
+            <button data-mode="clash_squad" class="cyber-btn mode-card">
+              <div class="font-anime" style="font-size: 12px;">⚔️ Clash Squad 4v4</div>
+              <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">Peak &amp; Bhimashakti Team Fight</div>
+            </button>
+            <button data-mode="training" class="cyber-btn mode-card">
+              <div class="font-anime" style="font-size: 12px;">🎯 Scope &amp; Aim Range</div>
+              <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">Test 2x/4x/8x Scopes &amp; Bots</div>
+            </button>
+          </div>
+
+          <div class="stat-box" style="margin-top: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+              <span style="font-weight: 700; color: #7dd3fc;">Preferred Drop Landmark</span>
+              <select id="drop-zone-select" style="background: #1e293b; border: 1px solid #475569; border-radius: 6px; padding: 3px 7px; font-size: 11px; color: #fde047; font-weight: 700; outline: none;">
+                <option value="Clock Tower">🕰️ Clock Tower (Hot Drop)</option>
+                <option value="Peak">⛰️ Peak Hilltop</option>
+                <option value="Bhimashakti Strip">🗼 Bhimashakti Strip</option>
+                <option value="Campus Quad">🏫 Campus Quad</option>
+                <option value="Factory">🏭 Factory Roof</option>
+              </select>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-weight: 700; color: #34d399;">Smart Aim-Assist</span>
+              <button id="btn-aim-assist" class="cyber-btn" style="padding: 2px 9px; border-radius: 6px; background: rgba(16,185,129,0.22); border: 1px solid #10b981; color: #6ee7b7; font-size: 10.5px; font-weight: 800;">ON (Effortless Kills)</button>
+            </div>
+          </div>
+
+          <div class="stat-box" style="margin-top: 10px; font-size: 11px;">
+            <div class="font-anime" style="color: #e2e8f0; margin-bottom: 5px;">Universal Controls (Mobile • Tab • Mac • PC)</div>
+            <div class="grid-2" style="color: var(--text-muted); gap: 3px 8px;">
+              <div><strong style="color: #fff;">WASD / Stick</strong> Move &amp; Sprint</div>
+              <div><strong style="color: #fde047;">Space / EJECT</strong> Jump &amp; Skydive</div>
+              <div><strong style="color: #fda4af;">LMB / FIRE</strong> Shoot Weapon</div>
+              <div><strong style="color: #38bdf8;">RMB / Z / SCOPE</strong> 2x/4x/8x Zoom</div>
+              <div><strong style="color: #34d399;">H / MEDKIT</strong> Heal +80 HP</div>
+              <div><strong style="color: #fff;">E / Q / M</strong> Skills &amp; Bermuda Map</div>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-play-match" class="cyber-btn deploy-btn font-anime">✈️ START MATCH (BOOYAH!)</button>
+      </div>
+    </div>
+
+    <footer style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); padding: 0 4px;">
+      <div>GitHub Pages Ready Single-File 3D Build • Three.js WebGL + Procedural WebAudio</div>
+      <div id="lobby-fps-tag" style="color: #fde047; font-weight: 700;">60 FPS READY</div>
+    </footer>
+  </div>
+
+  <!-- =========================================================================
+       IN-GAME HUD
+  ========================================================================== -->
+  <div id="game-hud" class="hidden">
+    <!-- Top Center Alive Counter & Safe Zone Status -->
+    <div class="hud-top-center">
+      <div class="cyber-panel scoreboard-pill">
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-size: 10.5px; font-weight: 800; color: #38bdf8;">ALIVE</span>
+          <span id="hud-alive-count" class="font-anime" style="font-size: 22px; color: #fff;">12</span>
+        </div>
+        <div style="text-align: center; padding: 0 10px; border-left: 1px solid #334155; border-right: 1px solid #334155;">
+          <div id="hud-zone-status" style="font-size: 9px; font-weight: 800; text-transform: uppercase; color: #fde047;">SAFE ZONE: 140m</div>
+          <div id="hud-timer" class="font-anime" style="font-size: 14px; color: #fff;">03:30</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span class="font-anime" style="font-size: 22px; color: #fb7185;" id="hud-player-kills">0</span>
+          <span style="font-size: 10.5px; font-weight: 800; color: #fb7185;">KILLS</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aeroplane Eject Banner -->
+    <div id="plane-drop-banner" class="hidden">
+      <div style="padding: 4px 14px; border-radius: 999px; background: rgba(7,11,20,0.85); border: 1px solid #facc15; font-size: 11.5px; font-weight: 800; color: #fde047;">
+        ✈️ Flying Over: <span id="plane-over-landmark">Clock Tower</span>
+      </div>
+      <button id="btn-eject-plane">🪂 EJECT / JUMP (SPACE)</button>
+    </div>
+
+    <!-- Skydive / Parachute Altitude Indicator -->
+    <div id="skydive-hud" class="hidden">
+      <span id="skydive-phase-label" style="color: #38bdf8;">🪂 FREEFALL SKYDIVE</span>
+      <span>ALT: <strong id="skydive-alt" style="color: #fde047;">110m</strong></span>
+      <button id="btn-open-chute" class="mini-hud-btn" style="border-color: #facc15; color: #fde047;">OPEN PARACHUTE</button>
+    </div>
+
+    <!-- Top Left Bermuda Radar Minimap (Tap to open Full Tactical Map) -->
+    <div id="radar-tap-area" class="hud-radar-wrap" title="Click or press [M] for Full Bermuda Map">
+      <div class="cyber-panel radar-box">
+        <canvas id="minimap-canvas" width="180" height="180"></canvas>
+      </div>
+      <div id="hud-zone-name" style="padding: 4px 10px; border-radius: 8px; background: rgba(7,11,20,0.84); border: 1px solid #1e293b; font-size: 11px; font-weight: 800; text-align: center; color: #fde047;">
+        📍 Clock Tower
+      </div>
+    </div>
+
+    <!-- Top Right System Pills & Kill Feed -->
+    <div class="hud-top-right">
+      <div class="hud-sys-bar">
+        <button id="hud-scope-pill" class="mini-hud-btn" style="border-color: #22d3ee; color: #a5f3fc;">🔭 SCOPE: 1X</button>
+        <button id="btn-hud-map" class="mini-hud-btn">[M] MAP</button>
+        <span id="hud-fps" class="mini-hud-btn" style="color: #34d399;">60 FPS</span>
+        <button id="btn-hud-touch" class="mini-hud-btn" title="Toggle Touch Controls">🕹️</button>
+        <button id="btn-hud-pause" class="mini-hud-btn">[ESC]</button>
+      </div>
+      <div id="kill-feed" style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px; width: 100%;"></div>
+    </div>
+
+    <!-- Center Crosshair & Hitmarker -->
+    <div id="crosshair-wrapper">
+      <div class="ch-dot"></div>
+      <div class="ch-line ch-top"></div>
+      <div class="ch-line ch-bot"></div>
+      <div class="ch-line ch-left"></div>
+      <div class="ch-line ch-right"></div>
+      <div id="hitmarker"></div>
+    </div>
+
+    <!-- Bottom Left Shield, Health & Medkit Count -->
+    <div class="cyber-panel hud-vitals">
+      <div class="hero-emblem">
+        <span id="hud-hero-icon" style="font-size: 21px;">🥷</span>
+        <span id="hud-hero-tag" class="font-anime" style="font-size: 9px; color: #fde047;">KAITO</span>
+      </div>
+      <div style="flex: 1;">
+        <div style="display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; color: #7dd3fc; margin-bottom: 3px;">
+          <span>VEST ARMOR</span>
+          <span id="hud-shield-text">100 / 100</span>
+        </div>
+        <div class="bar-track" style="margin-bottom: 6px; border: 1px solid rgba(56,189,248,0.3);">
+          <div id="hud-shield-bar" class="bar-fill-shield" style="width: 100%;"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 800; color: #6ee7b7; margin-bottom: 3px;">
+          <span>HP • 💊 MEDKITS: <span id="hud-medkit-count" style="color:#fde047;">2</span> [H]</span>
+          <span id="hud-hp-text">200 / 200</span>
+        </div>
+        <div class="bar-track" style="height: 11px; border: 1px solid rgba(16,185,129,0.3);">
+          <div id="hud-hp-bar" class="bar-fill-hp" style="width: 100%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Center Anime Abilities [E] & [Q] -->
+    <div class="hud-abilities">
+      <div class="cyber-panel ability-pill">
+        <div class="key-cap font-anime" style="background: rgba(250,204,21,0.2); border: 1px solid #facc15; color: #fde047;">E</div>
+        <div>
+          <div id="hud-skill-name" style="font-size: 11px; font-weight: 800;">Blink Dash</div>
+          <div id="hud-skill-status" class="font-anime" style="font-size: 11px; color: #34d399;">READY</div>
+        </div>
+      </div>
+      <div class="cyber-panel ability-pill">
+        <div class="key-cap font-anime" style="background: rgba(244,63,94,0.2); border: 1px solid #f43f5e; color: #fda4af;">Q</div>
+        <div>
+          <div id="hud-ult-name" style="font-size: 11px; font-weight: 800;">Void Overdrive</div>
+          <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
+            <div style="width: 54px; height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden;">
+              <div id="hud-ult-bar" style="height: 100%; background: linear-gradient(90deg, #facc15, #f43f5e); width: 50%;"></div>
+            </div>
+            <span id="hud-ult-pct" class="font-anime" style="font-size: 11px; color: #fde047;">50%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Right Weapons & Ammo -->
+    <div class="cyber-panel hud-weapons">
+      <div style="display: flex; justify-content: flex-end; gap: 5px; margin-bottom: 5px;">
+        <span id="slot-1" class="slot-badge active">[1] PRIMARY</span>
+        <span id="slot-2" class="slot-badge">[2] SNIPER</span>
+        <span id="slot-3" class="slot-badge">[3] KATANA</span>
+      </div>
+      <div id="hud-weapon-name" class="font-anime" style="font-size: 13px; color: #fde047;">MP40 Cyber SMG</div>
+      <div style="display: flex; justify-content: flex-end; align-items: baseline; gap: 4px; margin-top: 2px;">
+        <span id="hud-ammo-cur" class="font-anime" style="font-size: 25px; color: #fff;">40</span>
+        <span style="font-size: 12px; color: var(--text-muted);">/ <span id="hud-ammo-max">40</span></span>
+      </div>
+    </div>
+
+    <!-- Universal Mobile / Tablet Ergonomic Controls -->
+    <div id="touch-controls" class="hidden">
+      <div id="left-touch-zone"></div>
+      <div id="right-touch-zone"></div>
+
+      <button id="t-fire-left" title="Left-Hand Fire">
+        <span style="font-size: 13px;">🔥</span>
+        <span>FIRE</span>
+      </button>
+      <button id="t-medkit" title="Use Medkit (+80 HP)">
+        <span style="font-size: 13px;">💊</span>
+        <span>HEAL</span>
+      </button>
+
+      <div id="joy-left" class="joystick-zone">
+        <div class="sprint-lock-badge">⚡ SPRINT</div>
+        <div id="knob-left" class="joystick-knob"></div>
+      </div>
+
+      <div class="combat-arc-cluster">
+        <button id="t-fire-main" title="Hold to Fire">
+          <span style="font-size: 22px;">🎯</span>
+          <span style="font-size: 10px; font-weight: 900;">FIRE</span>
+        </button>
+        <button id="t-scope" class="arc-btn">🔭<br/><span id="t-scope-label">1X</span></button>
+        <button id="t-jump" class="arc-btn">⬆<br/>JUMP</button>
+        <button id="t-slide" class="arc-btn">💨<br/>SLIDE</button>
+        <button id="t-skill" class="arc-btn">⚡<br/>[E]</button>
+        <button id="t-ult" class="arc-btn">💥<br/>[Q]</button>
+        <button id="t-reload" class="arc-btn">[R]</button>
+        <button id="t-melee" class="arc-btn">⚔️</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       FULL BERMUDA TACTICAL MAP MODAL ([M])
+  ========================================================================== -->
+  <div id="full-map-modal" class="hidden modal-backdrop" style="z-index: 45;">
+    <div class="cyber-panel modal-card-wide" style="text-align: center;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h3 class="font-anime" style="margin: 0; font-size: 17px; color: #fde047;">🗺️ BERMUDA ANIME ISLAND — TACTICAL MAP</h3>
+        <button id="btn-close-map" class="cyber-btn" style="background: transparent; font-size: 18px; color: #94a3b8;">✕</button>
+      </div>
+      <canvas id="full-map-canvas" width="520" height="360" style="width: 100%; max-height: 62vh; border-radius: 12px; border: 1px solid #38bdf8; background: #070b14;"></canvas>
+      <p style="font-size: 11px; color: var(--text-muted); margin: 8px 0 0;">
+        Yellow Arrow: You • Cyan Ring: Safe Zone • Red Dots: Enemy Activity • Dashed Line: Aeroplane Flight Path
+      </p>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       PAUSE / SETTINGS MENU ([ESC])
+  ========================================================================== -->
+  <div id="pause-menu" class="hidden modal-backdrop">
+    <div class="cyber-panel modal-card" style="text-align: center;">
+      <h2 class="font-anime" style="margin: 0; font-size: 24px; text-transform: uppercase;">Match Paused</h2>
+      <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 10px; text-align: left; font-size: 12px;">
+        <div class="stat-box">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="font-weight: 700;">Camera / Touch Sensitivity</span>
+            <span id="sens-val" style="color: #7dd3fc; font-weight: 800;">1.0x</span>
+          </div>
+          <input id="sens-slider" type="range" min="0.3" max="2.5" step="0.1" value="1.0" style="width: 100%; accent-color: #38bdf8;" />
+        </div>
+        <div class="stat-box" style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-weight: 700;">On-Screen Touch HUD</span>
+          <button id="btn-toggle-touch" class="cyber-btn" style="padding: 4px 10px; border-radius: 8px; background: #1e293b; border: 1px solid #475569; font-size: 11px; font-weight: 700;">Auto</button>
+        </div>
+        <div class="stat-box" style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-weight: 700;">Smart Aim-Assist</span>
+          <button id="btn-pause-aim-assist" class="cyber-btn" style="padding: 4px 10px; border-radius: 8px; background: #1e293b; border: 1px solid #10b981; color: #6ee7b7; font-size: 11px; font-weight: 700;">ON</button>
+        </div>
+      </div>
+
+      <div style="margin-top: 16px; display: flex; flex-direction: column; gap: 8px;">
+        <button id="btn-resume-match" class="cyber-btn deploy-btn font-anime" style="padding: 11px; font-size: 14px;">▶ Resume Battle</button>
+        <button id="btn-quit-match" class="cyber-btn" style="padding: 10px; border-radius: 12px; background: rgba(244,63,94,0.22); border: 1px solid #f43f5e; font-size: 12.5px; font-weight: 800; color: #fda4af;">
+          🚪 Exit to Free Fire Lobby
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       BOOYAH / MATCH END MODAL
+  ========================================================================== -->
+  <div id="gameover-modal" class="hidden modal-backdrop" style="z-index: 55;">
+    <div class="cyber-panel modal-card" style="text-align: center;">
+      <div id="go-banner" class="font-anime" style="font-size: 36px; color: #facc15; text-transform: uppercase;">🔥 BOOYAH!</div>
+      <p id="go-subtitle" style="font-size: 13px; color: #cbd5e1; margin: 6px 0 14px;">#1 Last Swag Hero Standing on Bermuda Island!</p>
+      <div class="stat-box" style="display: flex; justify-content: space-around; padding: 12px; margin-bottom: 14px;">
+        <div>
+          <div style="color: var(--text-muted); font-size: 10px;">ELIMINATIONS</div>
+          <div id="go-kills" class="font-anime" style="font-size: 22px; color: #38bdf8;">0</div>
+        </div>
+        <div>
+          <div style="color: var(--text-muted); font-size: 10px;">PLACEMENT</div>
+          <div id="go-place" class="font-anime" style="font-size: 22px; color: #facc15;">#1</div>
+        </div>
+        <div>
+          <div style="color: var(--text-muted); font-size: 10px;">RANK POINTS</div>
+          <div id="go-rp" class="font-anime" style="font-size: 22px; color: #34d399;">+45 RP</div>
+        </div>
+      </div>
+      <button id="btn-go-lobby" class="cyber-btn deploy-btn font-anime" style="padding: 12px; font-size: 14px;">
+        Return to Lobby
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * CAMPUS SWAG SHOOTER: ANIME MULTIVERSE — BATTLE ROYALE EDITION
+     * Complete GitHub-Ready Single-File 3D Game (Three.js + Procedural WebAudio)
+     * ============================================================================
+     */
+
+    if (typeof THREE === 'undefined') {
+      document.getElementById('fatal-fallback').classList.remove('hidden');
+      throw new Error('Three.js failed to load.');
+    }
+
+    // ============================================================================
+    // 1. PROCEDURAL WEBAUDIO SYNTHESIZER
+    // ============================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.volume = 0.6;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      playTone(freq, type, duration, gainVal = 0.25, slideTo = null) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + duration);
+        gain.gain.setValueAtTime(gainVal * this.volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      playNoise(duration, gainVal = 0.22, filterFreq = 1200) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(filterFreq, now);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(gainVal * this.volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      playShoot(type) {
+        if (type === 'sniper') {
+          this.playTone(980, 'sawtooth', 0.26, 0.34, 95);
+          this.playNoise(0.22, 0.3, 1700);
+        } else if (type === 'shotgun') {
+          this.playTone(250, 'sawtooth', 0.22, 0.35, 50);
+          this.playNoise(0.22, 0.34, 900);
+        } else {
+          this.playTone(660, 'sawtooth', 0.09, 0.2, 180);
+          this.playNoise(0.07, 0.14, 2100);
+        }
+      }
+
+      playHit(isCrit = false) {
+        if (isCrit) this.playTone(1380, 'sine', 0.13, 0.32, 1820);
+        else this.playTone(720, 'triangle', 0.08, 0.22, 440);
+      }
+
+      playKill() {
+        this.playTone(523.25, 'triangle', 0.12, 0.26, 659.25);
+        setTimeout(() => this.playTone(783.99, 'triangle', 0.18, 0.28, 1046.5), 90);
+      }
+
+      playUI() { this.playTone(780, 'sine', 0.06, 0.14, 980); }
+    }
+
+    const sfx = new SoundEngine();
+    ['pointerdown', 'keydown', 'touchstart'].forEach(evt => {
+      window.addEventListener(evt, () => sfx.init(), { once: true, passive: true });
+    });
+
+    // ============================================================================
+    // 2. ANIME HERO ROSTER, WEAPONS & SAVED PROFILE
+    // ============================================================================
+    const HEROES = [
+      {
+        id: 'kaito',
+        shortName: 'KAITO',
+        name: 'Kaito "ShadowStep" Ren',
+        archetype: 'Shinobi Rusher',
+        icon: '🥷',
+        maxHp: 200,
+        maxShield: 100,
+        speed: 15.2,
+        primaryWeapon: { name: 'MP40 Cyber SMG', type: 'smg', damage: 34, pellets: 1, fireRate: 0.085, magSize: 40, reloadTime: 1.2, spread: 0.015, range: 130, color: 0x38bdf8 },
+        skillName: 'Shadow Step Dash',
+        skillDesc: 'Teleport dash forward + restore +45 Vest Armor.',
+        skillCooldown: 6.5,
+        ultName: 'Void Overdrive',
+        ultDesc: '+45% speed, rapid fire & instant skill cooldown reset.',
+        skins: [
+          { name: 'Cyber Ninja Black', primary: 0x1e293b, secondary: 0x0f172a, accent: 0xa855f7 },
+          { name: 'Hokage Neon Orange', primary: 0xf97316, secondary: 0x1e293b, accent: 0x38bdf8 },
+          { name: 'Golden Swag', primary: 0xeab308, secondary: 0x1e1b4b, accent: 0xfef08a }
+        ],
+        desc: 'High-speed anime shinobi built for aggressive Clock Tower & Peak rushes.'
+      },
+      {
+        id: 'akari',
+        shortName: 'AKARI',
+        name: 'Akari "BlazeEdge" Hinata',
+        archetype: 'Flame Striker',
+        icon: '⚔️',
+        maxHp: 200,
+        maxShield: 100,
+        speed: 14.5,
+        primaryWeapon: { name: 'AK-Dragon Flame AR', type: 'rifle', damage: 44, pellets: 1, fireRate: 0.11, magSize: 32, reloadTime: 1.25, spread: 0.012, range: 155, color: 0xf43f5e },
+        skillName: 'Hinokami Flame Slash',
+        skillDesc: 'Blazing crescent wave damaging nearby enemies & +50 Armor.',
+        skillCooldown: 7.0,
+        ultName: 'Solar Pillar',
+        ultDesc: 'Full HP/Armor restore + massive thermal shockwave.',
+        skins: [
+          { name: 'Crimson Haori', primary: 0xe11d48, secondary: 0x111827, accent: 0xfbbf24 },
+          { name: 'Sakura Rose', primary: 0xec4899, secondary: 0x1e293b, accent: 0xfce7f3 },
+          { name: 'Mecha White', primary: 0xf1f5f9, secondary: 0x334155, accent: 0xf97316 }
+        ],
+        desc: 'Balanced frontline fighter with high-damage Dragon AK assault rifle.'
+      },
+      {
+        id: 'leo',
+        shortName: 'LEO',
+        name: 'Leo "AegisVolt" Vance',
+        archetype: 'Gloo Wall Tank',
+        icon: '🛡️',
+        maxHp: 230,
+        maxShield: 125,
+        speed: 13.4,
+        primaryWeapon: { name: 'M1887 Plasma Shotgun', type: 'shotgun', damage: 24, pellets: 7, fireRate: 0.52, magSize: 8, reloadTime: 1.4, spread: 0.065, range: 65, color: 0xfacc15 },
+        skillName: 'Energy Gloo Wall',
+        skillDesc: 'Deploy protective energy cover wall & restore +75 Armor.',
+        skillCooldown: 7.5,
+        ultName: 'Thunder Dome',
+        ultDesc: 'Orbital lightning blast damaging & knocking back enemies.',
+        skins: [
+          { name: 'Electric Cyan', primary: 0x2563eb, secondary: 0x0f172a, accent: 0x38bdf8 },
+          { name: 'Crimson Gold', primary: 0xdc2626, secondary: 0xfacc15, accent: 0xfef08a },
+          { name: 'Stealth Slate', primary: 0x475569, secondary: 0x0f172a, accent: 0x22d3ee }
+        ],
+        desc: 'Close-range powerhouse with one-tap M1887 shotgun & deployable Gloo Walls.'
+      },
+      {
+        id: 'sora',
+        shortName: 'SORA',
+        name: 'Sora "NeonPulse" Takahashi',
+        archetype: '8x Sniper Recon',
+        icon: '🔭',
+        maxHp: 200,
+        maxShield: 100,
+        speed: 14.2,
+        primaryWeapon: { name: 'AWM Anime Rail-Sniper', type: 'sniper', damage: 135, pellets: 1, fireRate: 0.65, magSize: 8, reloadTime: 1.4, spread: 0.002, range: 240, color: 0xc084fc },
+        skillName: 'Sonar Clu-Scan',
+        skillDesc: 'Scan nearby enemies & heal +60 HP instantly.',
+        skillCooldown: 7.5,
+        ultName: 'Aether Sanctuary',
+        ultDesc: 'Full HP + Armor recovery and hyper-speed boost.',
+        skins: [
+          { name: 'Vaporwave Violet', primary: 0x7c3aed, secondary: 0xf8fafc, accent: 0x22d3ee },
+          { name: 'Neon Pink', primary: 0xa855f7, secondary: 0x1e1b4b, accent: 0xf472b6 },
+          { name: 'Emerald Cyber', primary: 0x0d9488, secondary: 0x0f172a, accent: 0xfacc15 }
+        ],
+        desc: 'Long-range sniper specialist excelling on Clock Tower and Peak rooftops.'
+      }
+    ];
+
+    const SNIPER_SECONDARY = {
+      name: 'AWM 8x Thermal Sniper',
+      type: 'sniper',
+      damage: 135,
+      pellets: 1,
+      fireRate: 0.65,
+      magSize: 8,
+      reloadTime: 1.4,
+      spread: 0.002,
+      range: 240,
+      color: 0x22d3ee
+    };
+
+    const MELEE_KATANA = {
+      name: 'Swag Dragon Katana',
+      type: 'melee',
+      damage: 110,
+      pellets: 1,
+      fireRate: 0.38,
+      magSize: Infinity,
+      reloadTime: 0,
+      spread: 0,
+      range: 5.2,
+      color: 0xfacc15
+    };
+
+    const SCOPE_LEVELS = [
+      { label: '1X', name: 'HIP-FIRE', fov: 74, sensMult: 1.0 },
+      { label: '2X', name: '2X RED DOT', fov: 50, sensMult: 0.72 },
+      { label: '4X', name: '4X TACTICAL', fov: 32, sensMult: 0.48 },
+      { label: '8X', name: '8X THERMAL', fov: 18, sensMult: 0.28 }
+    ];
+
+    let profile = (() => {
+      try {
+        const s = JSON.parse(localStorage.getItem('css_ff_br_v1'));
+        return s || {
+          name: 'SwagKingYT',
+          rp: 2640,
+          booyahs: 7,
+          selectedHeroId: 'kaito',
+          selectedSkinIdx: 0,
+          selectedMode: 'br_plane',
+          preferredDrop: 'Clock Tower',
+          aimAssist: true,
+          lightingMode: 0,
+          sensitivity: 1.0,
+          touchMode: 'auto'
+        };
+      } catch (e) {
+        return {
+          name: 'SwagKingYT', rp: 2640, booyahs: 7, selectedHeroId: 'kaito', selectedSkinIdx: 0,
+          selectedMode: 'br_plane', preferredDrop: 'Clock Tower', aimAssist: true, lightingMode: 0, sensitivity: 1.0, touchMode: 'auto'
+        };
+      }
+    })();
+
+    function saveProfile() {
+      try { localStorage.setItem('css_ff_br_v1', JSON.stringify(profile)); } catch (e) {}
+    }
+
+    // ============================================================================
+    // 3. 3D BERMUDA ISLAND ARCHITECTURE (CLOCK TOWER, PEAK, BHIMASHAKTI, QUAD, FACTORY)
+    // ============================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(74, window.innerWidth / window.innerHeight, 0.2, 520);
+
+    const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 0.9);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    dirLight.position.set(70, 120, 50);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 320;
+    const dShadow = 135;
+    dirLight.shadow.camera.left = -dShadow;
+    dirLight.shadow.camera.right = dShadow;
+    dirLight.shadow.camera.top = dShadow;
+    dirLight.shadow.camera.bottom = -dShadow;
+    scene.add(dirLight);
+
+    const LIGHTING_PRESETS = [
+      { label: 'Bermuda Day', icon: '☀️', sky: 0x38bdf8, fog: 0x93c5fd, sunInt: 1.15 },
+      { label: 'Golden Sunset', icon: '🌇', sky: 0xf97316, fog: 0xfb7185, sunInt: 1.05 },
+      { label: 'Cyber Night', icon: '🌙', sky: 0x070b14, fog: 0x0f172a, sunInt: 0.65 }
+    ];
+
+    function applyLighting(idx) {
+      const p = LIGHTING_PRESETS[idx % LIGHTING_PRESETS.length];
+      scene.background = new THREE.Color(p.sky);
+      scene.fog = new THREE.FogExp2(p.fog, 0.0036);
+      dirLight.intensity = p.sunInt;
+      document.getElementById('lighting-icon').textContent = p.icon;
+      document.getElementById('lighting-label').textContent = p.label;
+    }
+
+    const colliders = [];
+    const jumpPads = [];
+    const lootCrates = [];
+
+    const LANDMARKS = [
+      { name: 'Clock Tower', x: 0, z: 0, color: '#facc15' },
+      { name: 'Peak', x: 58, z: -56, color: '#fb7185' },
+      { name: 'Bhimashakti Strip', x: -62, z: -48, color: '#38bdf8' },
+      { name: 'Campus Quad', x: -52, z: 54, color: '#34d399' },
+      { name: 'Factory', x: 58, z: 54, color: '#c084fc' }
+    ];
+
+    function addBox(w, h, d, x, y, z, color, emissive = 0x000000, addCollider = true) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive,
+          emissiveIntensity: emissive ? 0.42 : 0,
+          roughness: 0.55,
+          metalness: 0.2
+        })
+      );
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      if (addCollider) {
+        colliders.push({
+          minX: x - w / 2, maxX: x + w / 2,
+          minY: y - h / 2, maxY: y + h / 2,
+          minZ: z - d / 2, maxZ: z + d / 2
+        });
+      }
+      return mesh;
+    }
+
+    function spawnLootCrate(x, y, z) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.85, 1.1),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.65 })
+      );
+      mesh.position.set(x, y + 0.45, z);
+      scene.add(mesh);
+      lootCrates.push({ mesh, x, y, z, active: true });
+    }
+
+    let safeZoneRingMesh = null;
+    let aeroPlaneGroup = null;
+    let parachuteMesh = null;
+
+    function buildBermudaIsland() {
+      // Ocean & Sandy Beach Perimeter
+      const ocean = new THREE.Mesh(
+        new THREE.PlaneGeometry(600, 600),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3 })
+      );
+      ocean.rotation.x = -Math.PI / 2;
+      ocean.position.y = -0.35;
+      scene.add(ocean);
+
+      const beach = new THREE.Mesh(
+        new THREE.CylinderGeometry(148, 155, 0.4, 48),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.9 })
+      );
+      beach.position.y = -0.1;
+      scene.add(beach);
+
+      // Lush Bermuda Grass Terrain
+      const grass = new THREE.Mesh(
+        new THREE.CylinderGeometry(134, 138, 0.5, 48),
+        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 })
+      );
+      grass.position.y = 0;
+      grass.receiveShadow = true;
+      scene.add(grass);
+
+      // Cross-Island Asphalt Roads
+      addBox(240, 0.08, 9, 0, 0.28, 0, 0x334155, 0x000000, false);
+      addBox(9, 0.08, 240, 0, 0.28, 0, 0x334155, 0x000000, false);
+
+      // -----------------------------------------------------------------------
+      // 1. CLOCK TOWER (Center Landmark: Iconic Tall Clock Spire + Double Manor)
+      // -----------------------------------------------------------------------
+      addBox(24, 6.5, 20, 0, 3.5, 0, 0xb45309, 0x451a03); // Main Manor Hall
+      addBox(8, 22, 8, 0, 11.2, -6, 0x92400e, 0x78350f); // Iconic Clock Tower Spire
+      // Glowing Clock Faces
+      const clockFace = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.6, 2.6, 8.4, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      clockFace.rotation.x = Math.PI / 2;
+      clockFace.position.set(0, 17.5, -6);
+      scene.add(clockFace);
+      // Climbable Stairs to Clock Tower Rooftop
+      for (let i = 0; i < 7; i++) {
+        addBox(5, 1, 2.5, -14.5, 0.6 + i * 0.95, -8 + i * 2.2, 0x475569, 0x38bdf8);
+      }
+      spawnLootCrate(0, 6.8, 3);
+      spawnLootCrate(6, 0.3, 14);
+
+      // -----------------------------------------------------------------------
+      // 2. PEAK (Northeast Elevated Hilltop Compound)
+      // -----------------------------------------------------------------------
+      addBox(44, 3.2, 44, 58, 1.8, -56, 0x166534, 0x000000); // Peak Hill Plateau
+      for (let i = 0; i < 4; i++) {
+        addBox(8, 0.8, 2.5, 34, 0.6 + i * 0.8, -42 - i * 2, 0x78716c);
+      }
+      addBox(16, 6, 14, 54, 6.4, -60, 0x991b1b, 0x450a0a); // Peak Red Mansion
+      addBox(12, 5, 12, 68, 5.9, -46, 0x1e293b, 0x0284c7); // Peak Watch House
+      spawnLootCrate(56, 3.5, -48);
+
+      // -----------------------------------------------------------------------
+      // 3. BHIMASHAKTI STRIP (Northwest Towering Steel Pylon + Twin Warehouses)
+      // -----------------------------------------------------------------------
+      addBox(3.5, 28, 3.5, -62, 14.2, -48, 0x38bdf8, 0x0284c7); // Bhimashakti Iconic Tower
+      addBox(12, 1.5, 12, -62, 14, -48, 0x0f172a, 0x38bdf8);   // Mid-Tower Platform
+      addBox(20, 6, 12, -46, 3.2, -56, 0x334155, 0x0f172a);    // Twin Warehouse A
+      addBox(20, 6, 12, -74, 3.2, -36, 0x334155, 0x0f172a);    // Twin Warehouse B
+      spawnLootCrate(-58, 0.3, -44);
+
+      // -----------------------------------------------------------------------
+      // 4. CAMPUS QUAD & POCHINOK (Southwest Anime University Plaza)
+      // -----------------------------------------------------------------------
+      addBox(22, 6.5, 16, -56, 3.5, 58, 0x1e1b4b, 0x7c3aed); // Anime Academy Hall
+      addBox(16, 5.5, 14, -36, 3.0, 46, 0x0f172a, 0xe11d48); // Student Dorm Block
+      const fountain = new THREE.Mesh(
+        new THREE.OctahedronGeometry(2.4, 0),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.9 })
+      );
+      fountain.position.set(-48, 3.5, 68);
+      scene.add(fountain);
+      spawnLootCrate(-48, 0.3, 62);
+
+      // -----------------------------------------------------------------------
+      // 5. FACTORY & HANGAR (Southeast Industrial Steel Complex)
+      // -----------------------------------------------------------------------
+      addBox(28, 7.5, 22, 58, 4.0, 54, 0x374151, 0x1f2937); // Factory Main Building
+      addBox(8, 3.2, 4, 42, 1.8, 46, 0xdc2626);              // Red Shipping Container
+      addBox(8, 3.2, 4, 42, 1.8, 56, 0x2563eb);              // Blue Shipping Container
+      for (let i = 0; i < 8; i++) {
+        addBox(5, 1, 2.4, 74.5, 0.6 + i * 0.95, 44 + i * 2.2, 0x475569, 0xfacc15);
+      }
+      spawnLootCrate(58, 7.8, 54);
+
+      // Stylized Bermuda Palm / Pine Trees & Cover Boulders
+      const treePositions = [
+        [-24, -22], [24, -20], [-22, 24], [26, 22], [-82, 0], [82, 0],
+        [0, -82], [0, 82], [-34, -76], [34, -78], [-78, 24], [78, -22]
+      ];
+      treePositions.forEach(([tx, tz]) => {
+        addBox(1.1, 6, 1.1, tx, 3.2, tz, 0x78350f);
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(3.4, 5.5, 7),
+          new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 })
+        );
+        crown.position.set(tx, 7.5, tz);
+        scene.add(crown);
+      });
+
+      // Energy Launch Pads
+      [[-28, 0], [28, 0], [0, -32], [0, 32]].forEach(([jx, jz]) => {
+        const pad = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.3, 2.6, 0.35, 18),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.9 })
+        );
+        pad.position.set(jx, 0.42, jz);
+        scene.add(pad);
+        jumpPads.push({ x: jx, z: jz, radius: 2.6 });
+      });
+
+      // Shrinking Blue/Violet Storm Ring
+      safeZoneRingMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(130, 130, 36, 48, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+      );
+      safeZoneRingMesh.position.y = 18;
+      safeZoneRingMesh.visible = false;
+      scene.add(safeZoneRingMesh);
+
+      // 3D Drop Aeroplane
+      aeroPlaneGroup = new THREE.Group();
+      const fuselage = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 3.2, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.5, roughness: 0.3 })
+      );
+      const wing = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 0.4, 4.2),
+        new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0x9f1239, emissiveIntensity: 0.4 })
+      );
+      const tail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 3.5, 3),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15 })
+      );
+      tail.position.set(0, 2.4, -6.5);
+      aeroPlaneGroup.add(fuselage, wing, tail);
+      aeroPlaneGroup.visible = false;
+      scene.add(aeroPlaneGroup);
+
+      // Anime Parachute / Glider Canopy
+      parachuteMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(2.6, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.45, side: THREE.DoubleSide })
+      );
+      parachuteMesh.visible = false;
+      scene.add(parachuteMesh);
+    }
+
+    buildBermudaIsland();
+
+    // ============================================================================
+    // 4. ANIME CHARACTER MODEL BUILDER & LOBBY 3D TURNTABLE
+    // ============================================================================
+    function createAnimeCharacterMesh(hero, skinIdx = 0, isEnemy = false) {
+      const skin = hero.skins[skinIdx % hero.skins.length];
+      const root = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: skin.primary, roughness: 0.45 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: skin.secondary, roughness: 0.6 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: skin.accent, emissive: skin.accent, emissiveIntensity: 0.7 });
+      const faceMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 });
+
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.34), darkMat);
+      legL.position.set(-0.22, 0.45, 0);
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.34), darkMat);
+      legR.position.set(0.22, 0.45, 0);
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.05, 0.5), bodyMat);
+      torso.position.y = 1.42;
+      torso.castShadow = true;
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), faceMat);
+      head.position.y = 2.28;
+
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.35, 0.68), darkMat);
+      hair.position.y = 2.52;
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.62), accentMat);
+      visor.position.y = 2.34;
+
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 1.05), accentMat);
+      gun.position.set(0.56, 1.48, 0.62);
+
+      // High-visibility ring so enemies are easy to spot across landmarks
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.6, 0.78, 24),
+        new THREE.MeshBasicMaterial({ color: isEnemy ? 0xf43f5e : 0x38bdf8, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+
+      root.add(legL, legR, torso, head, hair, visor, gun, ring);
+      root.userData = { legL, legR, torso, bodyMat, ring };
+      return root;
+    }
+
+    let showcaseMesh = null;
+    let showcaseYaw = 0.35;
+    let draggingShowcase = false;
+    let lastShowcaseX = 0;
+
+    function rebuildShowcaseHero() {
+      if (showcaseMesh) scene.remove(showcaseMesh);
+      const hero = HEROES.find(h => h.id === profile.selectedHeroId) || HEROES[0];
+      showcaseMesh = createAnimeCharacterMesh(hero, profile.selectedSkinIdx, false);
+      showcaseMesh.position.set(0, 6.8, 0); // Standing atop Clock Tower Manor in Lobby!
+      showcaseMesh.rotation.y = showcaseYaw;
+      scene.add(showcaseMesh);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!game.active) {
+        draggingShowcase = true;
+        lastShowcaseX = e.clientX;
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!game.active && draggingShowcase && showcaseMesh) {
+        showcaseYaw += (e.clientX - lastShowcaseX) * 0.012;
+        showcaseMesh.rotation.y = showcaseYaw;
+        lastShowcaseX = e.clientX;
+      }
+    });
+    window.addEventListener('pointerup', () => { draggingShowcase = false; });
+
+    // ============================================================================
+    // 5. UNIVERSAL CROSS-DEVICE CONTROLS (MOBILE, TABLET, MAC, WINDOWS PC)
+    // ============================================================================
+    const input = {
+      keys: {},
+      mouseDown: false,
+      dragLook: false,
+      lastDragX: 0,
+      lastDragY: 0,
+      moveX: 0,
+      moveZ: 0,
+      sprintLocked: false,
+      lookYawDelta: 0,
+      lookPitchDelta: 0,
+      touchEnabled: false
+    };
+
+    function detectTouchDevice() {
+      if (profile.touchMode === 'on') return true;
+      if (profile.touchMode === 'off') return false;
+      return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    }
+
+    function applyTouchVisibility() {
+      input.touchEnabled = detectTouchDevice();
+      const tc = document.getElementById('touch-controls');
+      const label = profile.touchMode === 'auto' ? 'Auto' : profile.touchMode === 'on' ? 'Touch ON' : 'PC Mode';
+      document.getElementById('lobby-touch-label').textContent = 'Controls: ' + label;
+      document.getElementById('btn-toggle-touch').textContent = label;
+
+      if (game.active && input.touchEnabled) {
+        tc.classList.remove('hidden');
+        document.body.classList.add('touch-active');
+      } else {
+        tc.classList.add('hidden');
+        document.body.classList.remove('touch-active');
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+      input.keys[e.code] = true;
+      if (!game.active) return;
+
+      if (e.code === 'Escape') game.togglePause();
+      else if (e.code === 'KeyM') game.toggleFullMap();
+      else if (!game.paused && game.player && game.player.alive) {
+        if (e.code === 'Space') {
+          if (game.dropPhase === 'plane') game.ejectFromPlane();
+          else if (game.dropPhase === 'skydive') game.deployParachute();
+          else game.jumpPlayer();
+        }
+        if (e.code === 'KeyZ') game.cycleScope();
+        if (e.code === 'KeyC') game.slidePlayer();
+        if (e.code === 'KeyE') game.useSkill(game.player);
+        if (e.code === 'KeyQ') game.useUltimate(game.player);
+        if (e.code === 'KeyR') game.reloadWeapon(game.player);
+        if (e.code === 'KeyH') game.useMedkit();
+        if (e.code === 'KeyV') game.meleeAttack(game.player);
+        if (e.code === 'Digit1') game.switchWeapon(0);
+        if (e.code === 'Digit2') game.switchWeapon(1);
+        if (e.code === 'Digit3') game.switchWeapon(2);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => { input.keys[e.code] = false; });
+
+    function tryRequestPointerLock() {
+      if (input.touchEnabled || !game.active || game.paused) return;
+      try {
+        if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+          const p = canvas.requestPointerLock();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!game.active || game.paused) return;
+      tryRequestPointerLock();
+      if (e.button === 0) {
+        input.mouseDown = true;
+        input.dragLook = true;
+        input.lastDragX = e.clientX;
+        input.lastDragY = e.clientY;
+      } else if (e.button === 2) {
+        game.cycleScope();
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) {
+        input.mouseDown = false;
+        input.dragLook = false;
+      }
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('mousemove', (e) => {
+      if (!game.active || game.paused) return;
+      const scopeMult = SCOPE_LEVELS[game.scopeIndex].sensMult;
+      const sens = profile.sensitivity * scopeMult * 0.0024;
+      if (document.pointerLockElement === canvas) {
+        const dx = Math.max(-60, Math.min(60, e.movementX || 0));
+        const dy = Math.max(-60, Math.min(60, e.movementY || 0));
+        input.lookYawDelta -= dx * sens;
+        input.lookPitchDelta -= dy * sens;
+      } else if (input.dragLook) {
+        const dx = Math.max(-60, Math.min(60, e.clientX - input.lastDragX));
+        const dy = Math.max(-60, Math.min(60, e.clientY - input.lastDragY));
+        input.lookYawDelta -= dx * sens * 1.45;
+        input.lookPitchDelta -= dy * sens * 1.45;
+        input.lastDragX = e.clientX;
+        input.lastDragY = e.clientY;
+      }
+    });
+
+    // Touch Joysticks & Action Buttons
+    function setupTouchControls() {
+      const leftZone = document.getElementById('left-touch-zone');
+      const rightZone = document.getElementById('right-touch-zone');
+      const joyLeft = document.getElementById('joy-left');
+      const knobLeft = document.getElementById('knob-left');
+
+      let leftTouchId = null;
+      let leftOrigin = { x: 0, y: 0 };
+      let swipeTouchId = null;
+      let lastSwipe = { x: 0, y: 0 };
+      const maxR = 44;
+
+      const resetLeft = () => {
+        leftTouchId = null;
+        input.moveX = 0;
+        input.moveZ = 0;
+        input.sprintLocked = false;
+        joyLeft.classList.remove('active', 'sprint-locked');
+        knobLeft.classList.remove('dragging');
+        knobLeft.style.transform = 'translate(0px, 0px)';
+        joyLeft.style.left = '';
+        joyLeft.style.top = '';
+      };
+
+      leftZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (leftTouchId !== null) return;
+        const t = e.changedTouches[0];
+        leftTouchId = t.identifier;
+        joyLeft.classList.add('active');
+        knobLeft.classList.add('dragging');
+        const r = joyLeft.offsetWidth / 2;
+        joyLeft.style.left = (t.clientX - r) + 'px';
+        joyLeft.style.top = (t.clientY - r) + 'px';
+        leftOrigin = { x: t.clientX, y: t.clientY };
+      }, { passive: false });
+
+      leftZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === leftTouchId) {
+            let dx = t.clientX - leftOrigin.x;
+            let dy = t.clientY - leftOrigin.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+            knobLeft.style.transform = `translate(${dx}px, ${dy}px)`;
+            input.moveX = dx / maxR;
+            input.moveZ = dy / maxR;
+            const lock = (dy / maxR) < -0.82;
+            input.sprintLocked = lock;
+            joyLeft.classList.toggle('sprint-locked', lock);
+          }
+        }
+      }, { passive: false });
+
+      leftZone.addEventListener('touchend', (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === leftTouchId) resetLeft();
+      });
+      leftZone.addEventListener('touchcancel', resetLeft);
+
+      rightZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (swipeTouchId !== null) return;
+        const t = e.changedTouches[0];
+        swipeTouchId = t.identifier;
+        lastSwipe = { x: t.clientX, y: t.clientY };
+      }, { passive: false });
+
+      rightZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === swipeTouchId) {
+            const dx = t.clientX - lastSwipe.x;
+            const dy = t.clientY - lastSwipe.y;
+            const sens = profile.sensitivity * SCOPE_LEVELS[game.scopeIndex].sensMult * 0.0068;
+            input.lookYawDelta -= dx * sens;
+            input.lookPitchDelta -= dy * sens;
+            lastSwipe = { x: t.clientX, y: t.clientY };
+          }
+        }
+      }, { passive: false });
+
+      const resetSwipe = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) if (e.changedTouches[i].identifier === swipeTouchId) swipeTouchId = null;
+      };
+      rightZone.addEventListener('touchend', resetSwipe);
+      rightZone.addEventListener('touchcancel', resetSwipe);
+
+      const bindHold = (id, onDown, onUp) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const start = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.add('active'); onDown(); };
+        const end = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove('active'); if (onUp) onUp(); };
+        el.addEventListener('touchstart', start, { passive: false });
+        el.addEventListener('touchend', end, { passive: false });
+        el.addEventListener('touchcancel', () => { el.classList.remove('active'); if (onUp) onUp(); });
+        el.addEventListener('mousedown', start);
+        el.addEventListener('mouseup', end);
+      };
+      const bindTap = (id, fn) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const trig = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
+        el.addEventListener('touchstart', trig, { passive: false });
+        el.addEventListener('mousedown', trig);
+      };
+
+      bindHold('t-fire-main', () => { input.mouseDown = true; }, () => { input.mouseDown = false; });
+      bindHold('t-fire-left', () => { input.mouseDown = true; }, () => { input.mouseDown = false; });
+      bindTap('t-scope', () => game.cycleScope());
+      bindTap('t-medkit', () => game.useMedkit());
+      bindTap('t-jump', () => game.jumpPlayer());
+      bindTap('t-slide', () => game.slidePlayer());
+      bindTap('t-skill', () => { if (game.player) game.useSkill(game.player); });
+      bindTap('t-ult', () => { if (game.player) game.useUltimate(game.player); });
+      bindTap('t-reload', () => { if (game.player) game.reloadWeapon(game.player); });
+      bindTap('t-melee', () => { if (game.player) game.meleeAttack(game.player); });
+    }
+    setupTouchControls();
+
+    // ============================================================================
+    // 6. CORE BATTLE ROYALE, AEROPLANE DROP, SCOPE & EFFORTLESS COMBAT ENGINE
+    // ============================================================================
+    const scratchVec1 = new THREE.Vector3();
+    const scratchVec2 = new THREE.Vector3();
+
+    const game = {
+      active: false,
+      paused: false,
+      mode: 'br_plane',
+      dropPhase: 'ground', // 'plane' | 'skydive' | 'parachute' | 'ground'
+      planeProgress: 0,
+      planeStart: new THREE.Vector3(-115, 92, -95),
+      planeEnd: new THREE.Vector3(115, 92, 95),
+      scopeIndex: 0,
+      safeZoneRadius: 130,
+      timeLeft: 210,
+      entities: [],
+      player: null,
+      tracers: [],
+      glooWalls: [],
+      playerYaw: 0,
+      playerPitch: 0.12,
+
+      startMatch() {
+        sfx.init();
+        this.active = true;
+        this.paused = false;
+        this.mode = profile.selectedMode;
+        this.scopeIndex = 0;
+        this.updateScopeUI();
+        this.safeZoneRadius = 130;
+        this.timeLeft = this.mode === 'training' ? 999 : 210;
+
+        this.entities.forEach(e => { if (e.mesh) scene.remove(e.mesh); });
+        this.entities = [];
+        this.tracers.forEach(t => scene.remove(t.mesh));
+        this.tracers = [];
+        this.glooWalls.forEach(g => scene.remove(g.mesh));
+        this.glooWalls = [];
+
+        if (showcaseMesh) showcaseMesh.visible = false;
+        safeZoneRingMesh.visible = this.mode !== 'training';
+        safeZoneRingMesh.scale.set(1, 1, 1);
+
+        const hero = HEROES.find(h => h.id === profile.selectedHeroId) || HEROES[0];
+        const dropLandmark = LANDMARKS.find(l => l.name === profile.preferredDrop) || LANDMARKS[0];
+
+        this.player = this.spawnCombatant({
+          name: profile.name || 'SwagKingYT',
+          hero,
+          skinIdx: profile.selectedSkinIdx,
+          isPlayer: true,
+          x: dropLandmark.x,
+          z: dropLandmark.z + 10
+        });
+
+        // Configure Aeroplane Drop vs. Direct Landmark Drop
+        if (this.mode === 'br_plane') {
+          this.dropPhase = 'plane';
+          this.planeProgress = 0;
+          aeroPlaneGroup.visible = true;
+          parachuteMesh.visible = false;
+          this.player.mesh.visible = false;
+          document.getElementById('plane-drop-banner').classList.remove('hidden');
+          document.getElementById('skydive-hud').classList.add('hidden');
+        } else {
+          this.dropPhase = 'ground';
+          aeroPlaneGroup.visible = false;
+          parachuteMesh.visible = false;
+          document.getElementById('plane-drop-banner').classList.add('hidden');
+          document.getElementById('skydive-hud').classList.add('hidden');
+        }
+
+        // Spawn 11 Anime Rival Bots across Clock Tower, Peak, Bhimashakti, Campus Quad & Factory
+        const botNames = [
+          'RAISTAR_BOT', 'TOTAL_GAMING', 'GYAN_SUJAN', 'BADGE_99', 'WHITE_444',
+          'RUOK_FF', 'NOBRU_BR', 'VINCENZO', 'B2K_SNIPER', 'ANKUSH_FF', 'DESI_GAMER'
+        ];
+        for (let i = 0; i < 11; i++) {
+          const lm = LANDMARKS[i % LANDMARKS.length];
+          const bHero = HEROES[i % HEROES.length];
+          this.spawnCombatant({
+            name: botNames[i],
+            hero: bHero,
+            skinIdx: i % 3,
+            isPlayer: false,
+            x: lm.x + (Math.random() - 0.5) * 24,
+            z: lm.z + (Math.random() - 0.5) * 24
+          });
+        }
+
+        document.getElementById('lobby-screen').classList.add('hidden');
+        document.getElementById('gameover-modal').classList.add('hidden');
+        document.getElementById('pause-menu').classList.add('hidden');
+        document.getElementById('game-hud').classList.remove('hidden');
+        applyTouchVisibility();
+        tryRequestPointerLock();
+        this.updateHUD();
+      },
+
+      ejectFromPlane() {
+        if (this.dropPhase !== 'plane') return;
+        this.dropPhase = 'skydive';
+        this.player.mesh.visible = true;
+        this.player.pos.copy(aeroPlaneGroup.position);
+        this.player.pos.y -= 3;
+        document.getElementById('plane-drop-banner').classList.add('hidden');
+        document.getElementById('skydive-hud').classList.remove('hidden');
+        document.getElementById('skydive-phase-label').textContent = '🪂 FREEFALL SKYDIVE';
+        sfx.playTone(440, 'sine', 0.3, 0.25, 220);
+      },
+
+      deployParachute() {
+        if (this.dropPhase !== 'skydive') return;
+        this.dropPhase = 'parachute';
+        parachuteMesh.visible = true;
+        document.getElementById('skydive-phase-label').textContent = '☂️ GLIDER PARACHUTE OPEN';
+        sfx.playNoise(0.25, 0.22, 800);
+      },
+
+      cycleScope() {
+        if (!this.active || !this.player || !this.player.alive) return;
+        this.scopeIndex = (this.scopeIndex + 1) % SCOPE_LEVELS.length;
+        this.updateScopeUI();
+        sfx.playUI();
+      },
+
+      updateScopeUI() {
+        const sc = SCOPE_LEVELS[this.scopeIndex];
+        const overlay = document.getElementById('scope-overlay');
+        const pill = document.getElementById('hud-scope-pill');
+        const tLabel = document.getElementById('t-scope-label');
+        const rf = document.getElementById('scope-rangefinder');
+
+        if (pill) pill.textContent = '🔭 SCOPE: ' + sc.label;
+        if (tLabel) tLabel.textContent = sc.label;
+
+        if (this.scopeIndex === 0) {
+          overlay.classList.add('hidden');
+          overlay.classList.remove('scope-vignette-4x', 'scope-vignette-8x');
+        } else {
+          overlay.classList.remove('hidden');
+          overlay.classList.toggle('scope-vignette-8x', this.scopeIndex === 3);
+          overlay.classList.toggle('scope-vignette-4x', this.scopeIndex < 3);
+          if (rf) rf.textContent = `${sc.name} • ${this.scopeIndex === 3 ? 'THERMAL HEAT VISION' : 'PRECISION ZOOM'}`;
+        }
+
+        // In 8X Thermal Scope, highlight all enemy bots in bright thermal gold/red!
+        const isThermal = this.scopeIndex === 3;
+        this.entities.forEach(e => {
+          if (!e.isPlayer && e.mesh && e.mesh.userData.bodyMat) {
+            e.mesh.userData.bodyMat.emissive.setHex(isThermal ? 0xfacc15 : 0x000000);
+            e.mesh.userData.bodyMat.emissiveIntensity = isThermal ? 0.85 : 0;
+          }
+        });
+      },
+
+      useMedkit() {
+        const p = this.player;
+        if (!p || !p.alive || p.medkits <= 0 || p.hp >= p.hero.maxHp) return;
+        p.medkits--;
+        p.hp = Math.min(p.hero.maxHp, p.hp + 95);
+        sfx.playTone(520, 'sine', 0.25, 0.24, 880);
+        this.spawnFloatingDamage(p.pos, '+95 HP', true);
+      },
+
+      spawnCombatant(cfg) {
+        const mesh = createAnimeCharacterMesh(cfg.hero, cfg.skinIdx, !cfg.isPlayer);
+        mesh.position.set(cfg.x, 0.3, cfg.z);
+        scene.add(mesh);
+
+        const weapons = [
+          { ...cfg.hero.primaryWeapon, ammo: cfg.hero.primaryWeapon.magSize },
+          { ...SNIPER_SECONDARY, ammo: SNIPER_SECONDARY.magSize },
+          { ...MELEE_KATANA, ammo: Infinity }
+        ];
+
+        const ent = {
+          ...cfg,
+          mesh,
+          pos: new THREE.Vector3(cfg.x, 0.3, cfg.z),
+          vel: new THREE.Vector3(0, 0, 0),
+          yaw: 0,
+          hp: cfg.hero.maxHp,
+          shield: cfg.hero.maxShield,
+          medkits: 2,
+          alive: true,
+          grounded: true,
+          jumpsUsed: 0,
+          slideTimer: 0,
+          weapons,
+          weaponSlot: 0,
+          fireCooldown: 0,
+          reloading: 0,
+          skillCooldown: 0,
+          ultCharge: 50,
+          ultActiveTimer: 0,
+          kills: 0,
+          aiTimer: 0,
+          aiStrafe: 1
+        };
+        this.entities.push(ent);
+        return ent;
+      },
+
+      getGroundHeight(x, y, z) {
+        let groundY = 0.25;
+        for (let i = 0; i < colliders.length; i++) {
+          const c = colliders[i];
+          if (x >= c.minX - 0.35 && x <= c.maxX + 0.35 && z >= c.minZ - 0.35 && z <= c.maxZ + 0.35) {
+            if (y >= c.maxY - 0.85 && c.maxY > groundY) groundY = c.maxY;
+          }
+        }
+        return groundY;
+      },
+
+      resolveHorizontalCollisions(pos, radius = 0.55) {
+        pos.x = Math.max(-130, Math.min(130, pos.x));
+        pos.z = Math.max(-130, Math.min(130, pos.z));
+        for (let i = 0; i < colliders.length; i++) {
+          const c = colliders[i];
+          if (pos.y + 1.9 > c.minY && pos.y < c.maxY - 0.35) {
+            const closestX = Math.max(c.minX, Math.min(pos.x, c.maxX));
+            const closestZ = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
+            const dx = pos.x - closestX;
+            const dz = pos.z - closestZ;
+            const distSq = dx * dx + dz * dz;
+            if (distSq < radius * radius) {
+              const dist = Math.sqrt(distSq) || 0.001;
+              const push = radius - dist;
+              pos.x += (dx / dist) * push;
+              pos.z += (dz / dist) * push;
+            }
+          }
+        }
+      },
+
+      jumpPlayer() {
+        const p = this.player;
+        if (!p || !p.alive || this.dropPhase !== 'ground') return;
+        if (p.grounded || p.jumpsUsed < 2) {
+          p.vel.y = p.jumpsUsed === 0 ? 13.8 : 12.2;
+          p.grounded = false;
+          p.jumpsUsed++;
+          sfx.playTone(340 + p.jumpsUsed * 120, 'sine', 0.14, 0.16, 560);
+        }
+      },
+
+      slidePlayer() {
+        const p = this.player;
+        if (!p || !p.alive || !p.grounded || p.slideTimer > 0) return;
+        p.slideTimer = 0.55;
+        sfx.playNoise(0.2, 0.16, 900);
+      },
+
+      switchWeapon(slot) {
+        const p = this.player;
+        if (!p || !p.alive || slot < 0 || slot > 2) return;
+        p.weaponSlot = slot;
+        p.reloading = 0;
+        for (let i = 0; i < 3; i++) {
+          document.getElementById('slot-' + (i + 1)).classList.toggle('active', i === slot);
+        }
+        this.updateHUD();
+      },
+
+      reloadWeapon(ent) {
+        const w = ent.weapons[ent.weaponSlot];
+        if (!w || w.magSize === Infinity || w.ammo === w.magSize || ent.reloading > 0) return;
+        ent.reloading = w.reloadTime;
+        if (ent.isPlayer) sfx.playTone(320, 'square', 0.12, 0.16, 560);
+      },
+
+      meleeAttack(ent) {
+        if (!ent.alive || ent.fireCooldown > 0) return;
+        ent.fireCooldown = MELEE_KATANA.fireRate;
+        if (ent.isPlayer) sfx.playNoise(0.16, 0.24, 2800);
+        const fwd = new THREE.Vector3(-Math.sin(ent.yaw), 0, -Math.cos(ent.yaw));
+        this.entities.forEach(t => {
+          if (t === ent || !t.alive) return;
+          scratchVec1.subVectors(t.pos, ent.pos);
+          if (scratchVec1.length() <= MELEE_KATANA.range && scratchVec1.normalize().dot(fwd) > 0.25) {
+            this.damageEntity(t, MELEE_KATANA.damage, ent.name, true, ent);
+          }
+        });
+      },
+
+      // Smart Aim-Assist helper so killing anime bots feels responsive & effortless!
+      getAssistedAimDirection(origin, baseDir, range) {
+        if (!profile.aimAssist) return baseDir;
+        let bestDir = baseDir;
+        let bestDot = this.scopeIndex > 0 ? 0.965 : 0.935; // Generous magnetic lock cone
+        for (let i = 0; i < this.entities.length; i++) {
+          const t = this.entities[i];
+          if (t.isPlayer || !t.alive) continue;
+          const targetHead = scratchVec1.set(t.pos.x, t.pos.y + 1.65, t.pos.z);
+          const toTarget = scratchVec2.subVectors(targetHead, origin);
+          const dist = toTarget.length();
+          if (dist > 0 && dist < range) {
+            toTarget.divideScalar(dist);
+            const dot = baseDir.dot(toTarget);
+            if (dot > bestDot) {
+              bestDot = dot;
+              bestDir = toTarget.clone();
+            }
+          }
+        }
+        return bestDir;
+      },
+
+      fireWeapon(ent, rawAimDir) {
+        if (this.dropPhase !== 'ground') return;
+        const w = ent.weapons[ent.weaponSlot];
+        if (!w || !ent.alive || ent.fireCooldown > 0 || ent.reloading > 0) return;
+        if (w.type === 'melee') { this.meleeAttack(ent); return; }
+        if (w.ammo <= 0) { this.reloadWeapon(ent); return; }
+
+        w.ammo--;
+        ent.fireCooldown = w.fireRate * (ent.ultActiveTimer > 0 && ent.hero.id === 'kaito' ? 0.65 : 1.0);
+        if (ent.isPlayer) sfx.playShoot(w.type);
+
+        const origin = new THREE.Vector3(ent.pos.x, ent.pos.y + 1.6, ent.pos.z);
+        const aimDir = ent.isPlayer ? this.getAssistedAimDirection(origin, rawAimDir, w.range) : rawAimDir;
+
+        for (let p = 0; p < w.pellets; p++) {
+          const dir = aimDir.clone();
+          const scopeSpreadMult = ent.isPlayer && this.scopeIndex > 0 ? 0.2 : 1.0;
+          dir.x += (Math.random() - 0.5) * w.spread * scopeSpreadMult;
+          dir.y += (Math.random() - 0.5) * w.spread * scopeSpreadMult;
+          dir.z += (Math.random() - 0.5) * w.spread * scopeSpreadMult;
+          dir.normalize();
+
+          let hitDist = w.range;
+          let hitTarget = null;
+          let isCrit = false;
+
+          for (let i = 0; i < this.entities.length; i++) {
+            const t = this.entities[i];
+            if (t === ent || !t.alive) continue;
+            const targetCenter = scratchVec1.set(t.pos.x, t.pos.y + 1.4, t.pos.z);
+            const toTarget = scratchVec2.subVectors(targetCenter, origin);
+            const proj = toTarget.dot(dir);
+            if (proj > 0 && proj < hitDist) {
+              const perpSq = toTarget.lengthSq() - proj * proj;
+              // Generous hitbox radius (1.15) so shots connect crisply
+              if (perpSq < 1.15) {
+                hitDist = proj;
+                hitTarget = t;
+                const hitY = origin.y + dir.y * proj;
+                isCrit = hitY > t.pos.y + 1.85 || (ent.isPlayer && this.scopeIndex >= 2 && Math.random() < 0.45);
+              }
+            }
+          }
+
+          const endPoint = origin.clone().addScaledVector(dir, hitDist);
+          this.spawnTracer(origin, endPoint, w.color);
+
+          if (hitTarget) {
+            const mult = isCrit ? 1.65 : 1.0;
+            const dmg = Math.round(w.damage * mult);
+            this.damageEntity(hitTarget, dmg, ent.name, isCrit, ent);
+          }
+        }
+
+        if (w.ammo === 0) this.reloadWeapon(ent);
+      },
+
+      spawnTracer(start, end, color) {
+        const dist = start.distanceTo(end);
+        const geo = new THREE.CylinderGeometry(0.05, 0.03, dist, 6);
+        geo.rotateX(Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }));
+        mesh.position.copy(start).lerp(end, 0.5);
+        mesh.lookAt(end);
+        scene.add(mesh);
+        this.tracers.push({ mesh, life: 0.13 });
+      },
+
+      useSkill(ent) {
+        if (!ent.alive || ent.skillCooldown > 0 || this.dropPhase !== 'ground') return;
+        ent.skillCooldown = this.mode === 'training' ? 2.0 : ent.hero.skillCooldown;
+        if (ent.isPlayer) sfx.playTone(420, 'sine', 0.25, 0.24, 840);
+        const fwd = new THREE.Vector3(-Math.sin(ent.yaw), 0, -Math.cos(ent.yaw));
+
+        if (ent.hero.id === 'kaito') {
+          ent.shield = Math.min(ent.hero.maxShield, ent.shield + 45);
+          ent.pos.addScaledVector(fwd, 10);
+          this.resolveHorizontalCollisions(ent.pos);
+        } else if (ent.hero.id === 'akari') {
+          ent.shield = Math.min(ent.hero.maxShield, ent.shield + 50);
+          this.entities.forEach(t => {
+            if (t !== ent && t.alive && t.pos.distanceTo(ent.pos) < 16) this.damageEntity(t, 85, ent.name, true, ent);
+          });
+        } else if (ent.hero.id === 'leo') {
+          ent.shield = Math.min(ent.hero.maxShield, ent.shield + 75);
+          const gPos = ent.pos.clone().addScaledVector(fwd, 3.2);
+          const gloo = new THREE.Mesh(
+            new THREE.BoxGeometry(4.8, 2.8, 0.4),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.85, transparent: true, opacity: 0.72 })
+          );
+          gloo.position.set(gPos.x, gPos.y + 1.4, gPos.z);
+          gloo.rotation.y = ent.yaw;
+          scene.add(gloo);
+          this.glooWalls.push({ mesh: gloo, life: 8.0 });
+        } else if (ent.hero.id === 'sora') {
+          ent.hp = Math.min(ent.hero.maxHp, ent.hp + 60);
+          this.entities.forEach(t => {
+            if (t !== ent && t.alive && t.pos.distanceTo(ent.pos) < 55) this.damageEntity(t, 45, ent.name, false, ent);
+          });
+        }
+      },
+
+      useUltimate(ent) {
+        if (!ent.alive || ent.ultCharge < 100 || this.dropPhase !== 'ground') return;
+        ent.ultCharge = 0;
+        ent.ultActiveTimer = 7.5;
+        ent.hp = ent.hero.maxHp;
+        ent.shield = ent.hero.maxShield;
+        if (ent.isPlayer) sfx.playTone(260, 'sawtooth', 0.45, 0.3, 960);
+
+        if (ent.hero.id === 'kaito') ent.skillCooldown = 0;
+        else {
+          this.entities.forEach(t => {
+            if (t !== ent && t.alive && t.pos.distanceTo(ent.pos) < 22) {
+              this.damageEntity(t, 130, ent.name, true, ent);
+            }
+          });
+        }
+      },
+
+      damageEntity(target, amount, attackerName, isCrit = false, attackerEnt = null) {
+        if (!target.alive) return;
+        let rem = amount;
+        if (target.shield > 0) {
+          const abs = Math.min(target.shield, rem);
+          target.shield -= abs;
+          rem -= abs;
+        }
+        target.hp = Math.max(0, target.hp - rem);
+
+        if (attackerEnt) {
+          attackerEnt.ultCharge = Math.min(100, attackerEnt.ultCharge + amount * 0.3);
+          if (attackerEnt.isPlayer) {
+            sfx.playHit(isCrit);
+            const hm = document.getElementById('hitmarker');
+            hm.classList.remove('hitmarker-active');
+            void hm.offsetWidth;
+            hm.classList.add('hitmarker-active');
+            this.spawnFloatingDamage(target.pos, (isCrit ? 'HEADSHOT -' : '-') + amount, isCrit);
+          }
+        }
+
+        if (target.isPlayer) {
+          const dv = document.getElementById('damage-vignette');
+          dv.style.opacity = '1';
+          setTimeout(() => { dv.style.opacity = '0'; }, 160);
+        }
+
+        if (target.hp <= 0) {
+          this.eliminateEntity(target, attackerName, attackerEnt);
+        }
+      },
+
+      spawnFloatingDamage(worldPos, label, isCrit) {
+        const proj = worldPos.clone();
+        proj.y += 2.4;
+        proj.project(camera);
+        if (proj.z > 1) return;
+        const x = (proj.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+
+        const el = document.createElement('div');
+        el.className = 'dmg-float';
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.color = isCrit ? '#facc15' : '#fff';
+        el.style.fontSize = isCrit ? '19px' : '15px';
+        el.textContent = label;
+        document.getElementById('floating-dmg-container').appendChild(el);
+        setTimeout(() => el.remove(), 860);
+      },
+
+      eliminateEntity(victim, killerName, killerEnt) {
+        victim.alive = false;
+        victim.mesh.visible = false;
+        spawnLootCrate(victim.pos.x, victim.pos.y, victim.pos.z);
+
+        if (killerEnt) {
+          killerEnt.kills++;
+          killerEnt.ultCharge = Math.min(100, killerEnt.ultCharge + 25);
+          if (killerEnt.isPlayer) {
+            sfx.playKill();
+            killerEnt.medkits++;
+            killerEnt.shield = Math.min(killerEnt.hero.maxShield, killerEnt.shield + 35);
+          }
+        }
+
+        const feed = document.getElementById('kill-feed');
+        const item = document.createElement('div');
+        item.className = 'kill-item';
+        item.textContent = `${killerName} 🔫 ${victim.name}`;
+        feed.prepend(item);
+        if (feed.children.length > 4) feed.lastChild.remove();
+        setTimeout(() => { if (item.parentNode) item.remove(); }, 4000);
+
+        // In Training Mode, respawn bots so you can practice endlessly
+        if (this.mode === 'training' && !victim.isPlayer) {
+          setTimeout(() => {
+            if (!this.active) return;
+            const lm = LANDMARKS[Math.floor(Math.random() * LANDMARKS.length)];
+            victim.alive = true;
+            victim.hp = victim.hero.maxHp;
+            victim.shield = victim.hero.maxShield;
+            victim.pos.set(lm.x + (Math.random() - 0.5) * 16, 0.3, lm.z + (Math.random() - 0.5) * 16);
+            victim.mesh.visible = true;
+          }, 2500);
+          return;
+        }
+
+        const aliveCount = this.entities.filter(e => e.alive).length;
+        if (victim.isPlayer) {
+          this.endMatch(false, aliveCount + 1);
+        } else if (aliveCount <= 1 && this.player.alive) {
+          this.endMatch(true, 1);
+        }
+      },
+
+      endMatch(booyah, placement) {
+        this.active = false;
+        this.scopeIndex = 0;
+        this.updateScopeUI();
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (e) {}
+        }
+        document.getElementById('game-hud').classList.add('hidden');
+        document.getElementById('plane-drop-banner').classList.add('hidden');
+        document.getElementById('skydive-hud').classList.add('hidden');
+        document.getElementById('gameover-modal').classList.remove('hidden');
+
+        const kills = this.player ? this.player.kills : 0;
+        const rpGain = booyah ? 48 + kills * 6 : Math.max(8, (12 - placement) * 3 + kills * 5);
+        profile.rp += rpGain;
+        if (booyah) profile.booyahs += 1;
+        saveProfile();
+        updateProfileUI();
+
+        document.getElementById('go-banner').textContent = booyah ? '🔥 BOOYAH!' : `ELIMINATED (#${placement})`;
+        document.getElementById('go-banner').style.color = booyah ? '#facc15' : '#fb7185';
+        document.getElementById('go-subtitle').textContent = booyah
+          ? 'Champion of Bermuda Anime Island!'
+          : 'Great fight! Jump back into the Aeroplane to claim Booyah.';
+        document.getElementById('go-kills').textContent = kills;
+        document.getElementById('go-place').textContent = '#' + placement;
+        document.getElementById('go-rp').textContent = '+' + rpGain + ' RP';
+      },
+
+      togglePause() {
+        if (!this.active) return;
+        this.paused = !this.paused;
+        const pm = document.getElementById('pause-menu');
+        if (this.paused) {
+          pm.classList.remove('hidden');
+          if (document.pointerLockElement === canvas && document.exitPointerLock) {
+            try { document.exitPointerLock(); } catch (e) {}
+          }
+        } else {
+          pm.classList.add('hidden');
+          tryRequestPointerLock();
+        }
+      },
+
+      toggleFullMap() {
+        const modal = document.getElementById('full-map-modal');
+        modal.classList.toggle('hidden');
+        if (!modal.classList.contains('hidden')) this.drawFullBermudaMap();
+      },
+
+      updateAI(bot, dt) {
+        if (!bot.alive) return;
+        let nearest = null;
+        let minDist = Infinity;
+        for (let i = 0; i < this.entities.length; i++) {
+          const e = this.entities[i];
+          if (e === bot || !e.alive) continue;
+          if (e.isPlayer && this.dropPhase !== 'ground') continue;
+          const d = bot.pos.distanceTo(e.pos);
+          if (d < minDist) { minDist = d; nearest = e; }
+        }
+
+        bot.aiTimer -= dt;
+        if (bot.aiTimer <= 0) {
+          bot.aiTimer = 0.9 + Math.random() * 0.9;
+          bot.aiStrafe = Math.random() < 0.5 ? -1 : 1;
+        }
+
+        if (nearest) {
+          const dx = nearest.pos.x - bot.pos.x;
+          const dz = nearest.pos.z - bot.pos.z;
+          bot.yaw = Math.atan2(-dx, -dz);
+
+          const fwd = new THREE.Vector3(-Math.sin(bot.yaw), 0, -Math.cos(bot.yaw));
+          const right = new THREE.Vector3(Math.cos(bot.yaw), 0, -Math.sin(bot.yaw));
+          const move = new THREE.Vector3();
+          if (minDist > 18) move.add(fwd);
+          else if (minDist < 9) move.sub(fwd);
+          move.addScaledVector(right, bot.aiStrafe * 0.65);
+          if (move.lengthSq() > 0) move.normalize();
+          bot.pos.addScaledVector(move, bot.hero.speed * 0.72 * dt);
+
+          // Balanced bot fire rate so player always feels like a dominant Swag Pro
+          if (minDist < 85 && bot.fireCooldown <= 0) {
+            const aim = new THREE.Vector3(
+              dx + (Math.random() - 0.5) * minDist * 0.25,
+              (nearest.pos.y - bot.pos.y) + (Math.random() - 0.5) * 1.4,
+              dz + (Math.random() - 0.5) * minDist * 0.25
+            ).normalize();
+            this.fireWeapon(bot, aim);
+            bot.fireCooldown *= 2.4;
+          }
+        }
+      },
+
+      update(dt) {
+        if (!this.active || this.paused) return;
+
+        if (this.mode !== 'training') {
+          this.timeLeft = Math.max(0, this.timeLeft - dt);
+          if (this.safeZoneRadius > 22) {
+            this.safeZoneRadius = Math.max(22, this.safeZoneRadius - dt * 0.62);
+            const s = this.safeZoneRadius / 130;
+            safeZoneRingMesh.scale.set(s, 1, s);
+          }
+        }
+
+        const p = this.player;
+        if (p) {
+          this.playerYaw = (this.playerYaw + input.lookYawDelta) % (Math.PI * 2);
+          this.playerPitch = Math.max(-1.25, Math.min(1.25, this.playerPitch + input.lookPitchDelta));
+          input.lookYawDelta = 0;
+          input.lookPitchDelta = 0;
+          p.yaw = this.playerYaw;
+
+          // 1) AEROPLANE FLIGHT PHASE
+          if (this.dropPhase === 'plane') {
+            this.planeProgress += dt * 0.048;
+            if (this.planeProgress >= 1) {
+              this.ejectFromPlane();
+            } else {
+              aeroPlaneGroup.position.lerpVectors(this.planeStart, this.planeEnd, this.planeProgress);
+              aeroPlaneGroup.lookAt(this.planeEnd);
+              p.pos.copy(aeroPlaneGroup.position);
+
+              const nearestLm = this.getNearestLandmarkName(p.pos.x, p.pos.z);
+              document.getElementById('plane-over-landmark').textContent = nearestLm;
+            }
+          }
+          // 2) SKYDIVE & PARACHUTE LANDING PHASE
+          else if (this.dropPhase === 'skydive' || this.dropPhase === 'parachute') {
+            const kbX = (input.keys['KeyD'] || input.keys['ArrowRight'] ? 1 : 0) - (input.keys['KeyA'] || input.keys['ArrowLeft'] ? 1 : 0);
+            const kbZ = (input.keys['KeyS'] || input.keys['ArrowDown'] ? 1 : 0) - (input.keys['KeyW'] || input.keys['ArrowUp'] ? 1 : 0);
+            const mx = kbX !== 0 ? kbX : input.moveX;
+            const mz = kbZ !== 0 ? kbZ : input.moveZ;
+
+            const fwd = new THREE.Vector3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
+            const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+            const glideSpeed = this.dropPhase === 'skydive' ? 28 : 20;
+            p.pos.addScaledVector(fwd, (mz === 0 ? 0.55 : -mz) * glideSpeed * dt);
+            p.pos.addScaledVector(right, mx * glideSpeed * dt);
+
+            const fallSpeed = this.dropPhase === 'skydive' ? 19 : 7.5;
+            p.pos.y -= fallSpeed * dt;
+
+            if (p.pos.y <= 26 && this.dropPhase === 'skydive') {
+              this.deployParachute();
+            }
+
+            if (this.dropPhase === 'parachute') {
+              parachuteMesh.position.set(p.pos.x, p.pos.y + 3.4, p.pos.z);
+            }
+
+            document.getElementById('skydive-alt').textContent = Math.max(0, Math.round(p.pos.y)) + 'm';
+
+            const floorY = this.getGroundHeight(p.pos.x, p.pos.y, p.pos.z);
+            if (p.pos.y <= floorY) {
+              p.pos.y = floorY;
+              this.dropPhase = 'ground';
+              aeroPlaneGroup.visible = false;
+              parachuteMesh.visible = false;
+              document.getElementById('skydive-hud').classList.add('hidden');
+              sfx.playNoise(0.2, 0.25, 600);
+            }
+          }
+          // 3) GROUND COMBAT PHASE
+          else if (p.alive) {
+            const kbX = (input.keys['KeyD'] || input.keys['ArrowRight'] ? 1 : 0) - (input.keys['KeyA'] || input.keys['ArrowLeft'] ? 1 : 0);
+            const kbZ = (input.keys['KeyS'] || input.keys['ArrowDown'] ? 1 : 0) - (input.keys['KeyW'] || input.keys['ArrowUp'] ? 1 : 0);
+            const mx = kbX !== 0 ? kbX : input.moveX;
+            const mz = kbZ !== 0 ? kbZ : input.moveZ;
+            const sprinting = !!(input.keys['ShiftLeft'] || input.keys['ShiftRight'] || input.sprintLocked);
+
+            const fwd = new THREE.Vector3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw));
+            const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+            const wish = new THREE.Vector3().addScaledVector(fwd, -mz).addScaledVector(right, mx);
+            if (wish.lengthSq() > 1) wish.normalize();
+
+            let speed = p.hero.speed * (sprinting ? 1.3 : 1.0);
+            if (p.slideTimer > 0) speed *= 1.5;
+            if (p.ultActiveTimer > 0) speed *= 1.3;
+            p.pos.addScaledVector(wish, speed * dt);
+
+            if (input.mouseDown || input.keys['KeyF']) {
+              const aimDir = new THREE.Vector3();
+              camera.getWorldDirection(aimDir);
+              this.fireWeapon(p, aimDir);
+            }
+
+            // Pick up nearby Loot Crates automatically
+            for (let i = 0; i < lootCrates.length; i++) {
+              const lc = lootCrates[i];
+              if (lc.active && p.pos.distanceTo(lc.mesh.position) < 2.2) {
+                lc.active = false;
+                lc.mesh.visible = false;
+                p.medkits++;
+                p.shield = Math.min(p.hero.maxShield, p.shield + 50);
+                p.weapons.forEach(w => { if (w.magSize !== Infinity) w.ammo = w.magSize; });
+                sfx.playTone(660, 'sine', 0.16, 0.22, 990);
+                this.spawnFloatingDamage(p.pos, '+LOOT & AMMO!', true);
+              }
+            }
+          }
+        }
+
+        // Update All Entities
+        const now = performance.now();
+        for (let i = 0; i < this.entities.length; i++) {
+          const e = this.entities[i];
+          if (!e.alive) continue;
+          if (!e.isPlayer) this.updateAI(e, dt);
+
+          if (e.fireCooldown > 0) e.fireCooldown -= dt;
+          if (e.skillCooldown > 0) e.skillCooldown = Math.max(0, e.skillCooldown - dt);
+          if (e.ultActiveTimer > 0) e.ultActiveTimer = Math.max(0, e.ultActiveTimer - dt);
+          if (e.slideTimer > 0) e.slideTimer = Math.max(0, e.slideTimer - dt);
+          if (e.reloading > 0) {
+            e.reloading -= dt;
+            if (e.reloading <= 0) {
+              const w = e.weapons[e.weaponSlot];
+              if (w && w.magSize !== Infinity) w.ammo = w.magSize;
+            }
+          }
+
+          // Safe Zone Storm Damage
+          if (this.mode !== 'training' && this.dropPhase === 'ground' && Math.hypot(e.pos.x, e.pos.z) > this.safeZoneRadius) {
+            this.damageEntity(e, 10 * dt, 'Bermuda Blue Zone', false, null);
+            if (e.isPlayer) document.getElementById('storm-vignette').style.opacity = '1';
+          } else if (e.isPlayer) {
+            document.getElementById('storm-vignette').style.opacity = '0';
+          }
+
+          // Energy Launch Pads
+          for (let j = 0; j < jumpPads.length; j++) {
+            const jp = jumpPads[j];
+            if (Math.hypot(e.pos.x - jp.x, e.pos.z - jp.z) < jp.radius && e.pos.y < 1.3) {
+              e.vel.y = 22;
+              e.grounded = false;
+              if (e.isPlayer) sfx.playTone(460, 'sine', 0.24, 0.2, 920);
+            }
+          }
+
+          if (!e.isPlayer || this.dropPhase === 'ground') {
+            e.vel.y -= 32 * dt;
+            e.pos.y += e.vel.y * dt;
+            this.resolveHorizontalCollisions(e.pos);
+            const floorY = this.getGroundHeight(e.pos.x, e.pos.y, e.pos.z);
+            if (e.pos.y <= floorY) {
+              e.pos.y = floorY;
+              e.vel.y = 0;
+              e.grounded = true;
+              e.jumpsUsed = 0;
+            }
+          }
+
+          e.mesh.position.copy(e.pos);
+          e.mesh.rotation.y = e.yaw;
+          const swing = Math.sin(now * 0.012 + i) * 0.45;
+          if (e.mesh.userData.legL) {
+            e.mesh.userData.legL.rotation.x = swing;
+            e.mesh.userData.legR.rotation.x = -swing;
+          }
+        }
+
+        // Clean Up Tracers & Gloo Walls
+        for (let i = this.tracers.length - 1; i >= 0; i--) {
+          this.tracers[i].life -= dt;
+          if (this.tracers[i].life <= 0) { scene.remove(this.tracers[i].mesh); this.tracers.splice(i, 1); }
+        }
+        for (let i = this.glooWalls.length - 1; i >= 0; i--) {
+          this.glooWalls[i].life -= dt;
+          if (this.glooWalls[i].life <= 0) { scene.remove(this.glooWalls[i].mesh); this.glooWalls.splice(i, 1); }
+        }
+
+        // Third-Person 360° Camera & Multi-Zoom Scope FOV
+        if (p) {
+          const targetFov = SCOPE_LEVELS[this.scopeIndex].fov;
+          camera.fov += (targetFov - camera.fov) * 0.22;
+          camera.updateProjectionMatrix();
+
+          const camDist = this.dropPhase === 'plane' ? 22 : (this.scopeIndex > 0 ? 1.6 : 5.6);
+          const shoulder = this.scopeIndex > 0 ? 0.55 : 0.85;
+          const cosPitch = Math.cos(this.playerPitch);
+          const sinPitch = Math.sin(this.playerPitch);
+          const sinYaw = Math.sin(this.playerYaw);
+          const cosYaw = Math.cos(this.playerYaw);
+
+          const pivotX = p.pos.x + cosYaw * shoulder;
+          const pivotY = p.pos.y + 1.85;
+          const pivotZ = p.pos.z - sinYaw * shoulder;
+
+          camera.position.set(
+            pivotX + sinYaw * cosPitch * camDist,
+            Math.max(0.8, pivotY + sinPitch * camDist),
+            pivotZ + cosYaw * cosPitch * camDist
+          );
+          camera.lookAt(
+            pivotX - sinYaw * cosPitch * 32,
+            pivotY - sinPitch * 32,
+            pivotZ - cosYaw * cosPitch * 32
+          );
+        }
+
+        this.updateHUD();
+        this.drawMinimap();
+      },
+
+      getNearestLandmarkName(x, z) {
+        let best = LANDMARKS[0];
+        let minD = Infinity;
+        LANDMARKS.forEach(lm => {
+          const d = Math.hypot(x - lm.x, z - lm.z);
+          if (d < minD) { minD = d; best = lm; }
+        });
+        return best.name;
+      },
+
+      updateHUD() {
+        const p = this.player;
+        if (!p) return;
+        const alive = this.entities.filter(e => e.alive).length;
+        document.getElementById('hud-alive-count').textContent = alive;
+        document.getElementById('hud-player-kills').textContent = p.kills;
+
+        const mins = Math.floor(this.timeLeft / 60);
+        const secs = Math.floor(this.timeLeft % 60).toString().padStart(2, '0');
+        document.getElementById('hud-timer').textContent = this.mode === 'training' ? 'FREE' : `${mins}:${secs}`;
+        document.getElementById('hud-zone-status').textContent = `SAFE ZONE: ${Math.round(this.safeZoneRadius)}m`;
+
+        document.getElementById('hud-hero-icon').textContent = p.hero.icon;
+        document.getElementById('hud-hero-tag').textContent = p.hero.shortName;
+        document.getElementById('hud-shield-text').textContent = `${Math.ceil(p.shield)} / ${p.hero.maxShield}`;
+        document.getElementById('hud-shield-bar').style.width = `${(p.shield / p.hero.maxShield) * 100}%`;
+        document.getElementById('hud-hp-text').textContent = `${Math.ceil(p.hp)} / ${p.hero.maxHp}`;
+        document.getElementById('hud-hp-bar').style.width = `${(p.hp / p.hero.maxHp) * 100}%`;
+        document.getElementById('hud-medkit-count').textContent = p.medkits;
+
+        document.getElementById('hud-skill-name').textContent = p.hero.skillName;
+        const skEl = document.getElementById('hud-skill-status');
+        skEl.textContent = p.skillCooldown <= 0 ? 'READY' : p.skillCooldown.toFixed(1) + 's';
+        skEl.style.color = p.skillCooldown <= 0 ? '#34d399' : '#94a3b8';
+
+        document.getElementById('hud-ult-name').textContent = p.hero.ultName;
+        const pct = Math.floor(p.ultCharge);
+        document.getElementById('hud-ult-bar').style.width = pct + '%';
+        document.getElementById('hud-ult-pct').textContent = pct >= 100 ? 'READY!' : pct + '%';
+
+        const w = p.weapons[p.weaponSlot];
+        document.getElementById('hud-weapon-name').textContent = p.reloading > 0 ? 'RELOADING...' : w.name;
+        document.getElementById('hud-ammo-cur').textContent = w.magSize === Infinity ? '∞' : w.ammo;
+        document.getElementById('hud-ammo-max').textContent = w.magSize === Infinity ? '∞' : w.magSize;
+
+        document.getElementById('hud-zone-name').textContent = '📍 ' + this.getNearestLandmarkName(p.pos.x, p.pos.z);
+      },
+
+      drawMinimap() {
+        const mc = document.getElementById('minimap-canvas');
+        if (!mc || !this.player) return;
+        const ctx = mc.getContext('2d');
+        const w = mc.width;
+        const h = mc.height;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.92)';
+        ctx.fillRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const scale = 0.65;
+
+        // Safe Zone Ring
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx - this.player.pos.x * scale, cy - this.player.pos.z * scale, this.safeZoneRadius * scale, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Enemy Bots
+        this.entities.forEach(e => {
+          if (!e.alive || e.isPlayer) return;
+          const dx = (e.pos.x - this.player.pos.x) * scale;
+          const dz = (e.pos.z - this.player.pos.z) * scale;
+          if (Math.hypot(dx, dz) > cx - 8) return;
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(cx + dx, cy + dz, 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Player Arrow
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-this.playerYaw);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(5, 5);
+        ctx.lineTo(-5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      },
+
+      drawFullBermudaMap() {
+        const fc = document.getElementById('full-map-canvas');
+        if (!fc) return;
+        const ctx = fc.getContext('2d');
+        const w = fc.width;
+        const h = fc.height;
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const scale = 1.25;
+
+        // Island Landmass
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 134 * scale, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Aeroplane Flight Path
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + this.planeStart.x * scale, cy + this.planeStart.z * scale);
+        ctx.lineTo(cx + this.planeEnd.x * scale, cy + this.planeEnd.z * scale);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Landmark Labels
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        LANDMARKS.forEach(lm => {
+          ctx.fillStyle = lm.color;
+          ctx.fillText(lm.name.toUpperCase(), cx + lm.x * scale, cy + lm.z * scale);
+        });
+
+        // Safe Zone
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, this.safeZoneRadius * scale, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Player Dot
+        if (this.player) {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.arc(cx + this.player.pos.x * scale, cy + this.player.pos.z * scale, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      },
+
+      returnToLobby() {
+        this.active = false;
+        this.paused = false;
+        this.scopeIndex = 0;
+        this.updateScopeUI();
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (e) {}
+        }
+        document.getElementById('game-hud').classList.add('hidden');
+        document.getElementById('plane-drop-banner').classList.add('hidden');
+        document.getElementById('skydive-hud').classList.add('hidden');
+        document.getElementById('pause-menu').classList.add('hidden');
+        document.getElementById('gameover-modal').classList.add('hidden');
+        document.getElementById('lobby-screen').classList.remove('hidden');
+        document.body.classList.remove('touch-active');
+        if (showcaseMesh) showcaseMesh.visible = true;
+      }
+    };
+
+    // ============================================================================
+    // 7. LOBBY UI WIRING & RENDER LOOP
+    // ============================================================================
+    function getRankName(rp) {
+      if (rp >= 3200) return `GRANDMASTER (${rp} RP)`;
+      if (rp >= 2800) return `HEROIC (${rp} RP)`;
+      if (rp >= 2400) return `DIAMOND II (${rp} RP)`;
+      return `PLATINUM I (${rp} RP)`;
+    }
+
+    function updateProfileUI() {
+      document.getElementById('player-name-input').value = profile.name;
+      document.getElementById('rank-badge-text').textContent = getRankName(profile.rp);
+      document.getElementById('booyah-count').textContent = profile.booyahs;
+      document.getElementById('drop-zone-select').value = profile.preferredDrop;
+      document.getElementById('sens-slider').value = profile.sensitivity;
+      document.getElementById('sens-val').textContent = profile.sensitivity.toFixed(1) + 'x';
+      const aaText = profile.aimAssist ? 'ON (Effortless Kills)' : 'OFF';
+      document.getElementById('btn-aim-assist').textContent = aaText;
+      document.getElementById('btn-pause-aim-assist').textContent = profile.aimAssist ? 'ON' : 'OFF';
+    }
+
+    function renderHeroSelection() {
+      const grid = document.getElementById('character-grid');
+      grid.innerHTML = '';
+      HEROES.forEach(h => {
+        const card = document.createElement('button');
+        card.className = 'cyber-btn hero-card' + (h.id === profile.selectedHeroId ? ' active' : '');
+        card.innerHTML = `
+          <span style="font-size: 22px;">${h.icon}</span>
+          <div>
+            <div class="font-anime" style="font-size: 12px;">${h.shortName}</div>
+            <div style="font-size: 10px; color: var(--text-muted);">${h.archetype}</div>
+          </div>
+        `;
+        card.onclick = () => {
+          sfx.playUI();
+          profile.selectedHeroId = h.id;
+          profile.selectedSkinIdx = 0;
+          saveProfile();
+          renderHeroSelection();
+          rebuildShowcaseHero();
+        };
+        grid.appendChild(card);
+      });
+
+      const hero = HEROES.find(h => h.id === profile.selectedHeroId) || HEROES[0];
+      document.getElementById('hero-archetype').textContent = hero.archetype;
+      document.getElementById('hero-name').textContent = hero.name;
+      document.getElementById('hero-stats-hp').textContent = `${hero.maxHp} / ${hero.maxShield}`;
+      document.getElementById('hero-desc').textContent = hero.desc;
+      document.getElementById('hero-weapon').textContent = hero.primaryWeapon.name;
+      document.getElementById('hero-skill-cd').textContent = hero.skillCooldown + 's CD';
+      document.getElementById('hero-skill-desc').textContent = `${hero.skillName}: ${hero.skillDesc}`;
+      document.getElementById('hero-ult-desc').textContent = `${hero.ultName}: ${hero.ultDesc}`;
+
+      const skinBox = document.getElementById('skin-selector');
+      skinBox.innerHTML = '';
+      hero.skins.forEach((s, idx) => {
+        const dot = document.createElement('button');
+        dot.className = 'skin-dot' + (idx === profile.selectedSkinIdx ? ' active' : '');
+        dot.title = s.name;
+        dot.style.background = '#' + s.primary.toString(16).padStart(6, '0');
+        dot.onclick = () => {
+          sfx.playUI();
+          profile.selectedSkinIdx = idx;
+          saveProfile();
+          renderHeroSelection();
+          rebuildShowcaseHero();
+        };
+        skinBox.appendChild(dot);
+      });
+    }
+
+    document.getElementById('player-name-input').addEventListener('input', (e) => {
+      profile.name = e.target.value.trim() || 'SwagKingYT';
+      saveProfile();
+    });
+
+    document.getElementById('drop-zone-select').addEventListener('change', (e) => {
+      profile.preferredDrop = e.target.value;
+      saveProfile();
+    });
+
+    document.querySelectorAll('#mode-selector .mode-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sfx.playUI();
+        document.querySelectorAll('#mode-selector .mode-card').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        profile.selectedMode = btn.dataset.mode;
+        saveProfile();
+      });
+    });
+
+    const toggleAimAssist = () => {
+      sfx.playUI();
+      profile.aimAssist = !profile.aimAssist;
+      updateProfileUI();
+      saveProfile();
+    };
+    document.getElementById('btn-aim-assist').addEventListener('click', toggleAimAssist);
+    document.getElementById('btn-pause-aim-assist').addEventListener('click', toggleAimAssist);
+
+    document.getElementById('btn-lighting-toggle').addEventListener('click', () => {
+      sfx.playUI();
+      profile.lightingMode = (profile.lightingMode + 1) % LIGHTING_PRESETS.length;
+      applyLighting(profile.lightingMode);
+      saveProfile();
+    });
+
+    const cycleTouchMode = () => {
+      sfx.playUI();
+      const order = ['auto', 'on', 'off'];
+      profile.touchMode = order[(order.indexOf(profile.touchMode) + 1) % order.length];
+      applyTouchVisibility();
+      saveProfile();
+    };
+    document.getElementById('btn-lobby-touch-toggle').addEventListener('click', cycleTouchMode);
+    document.getElementById('btn-toggle-touch').addEventListener('click', cycleTouchMode);
+    document.getElementById('btn-hud-touch').addEventListener('click', cycleTouchMode);
+
+    document.getElementById('btn-audio-toggle').addEventListener('click', (e) => {
+      sfx.muted = !sfx.muted;
+      e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊';
+    });
+
+    document.getElementById('btn-play-match').addEventListener('click', () => { sfx.playUI(); game.startMatch(); });
+    document.getElementById('btn-eject-plane').addEventListener('click', () => game.ejectFromPlane());
+    document.getElementById('btn-open-chute').addEventListener('click', () => game.deployParachute());
+    document.getElementById('hud-scope-pill').addEventListener('click', () => game.cycleScope());
+    document.getElementById('btn-hud-map').addEventListener('click', () => game.toggleFullMap());
+    document.getElementById('radar-tap-area').addEventListener('click', () => game.toggleFullMap());
+    document.getElementById('btn-close-map').addEventListener('click', () => game.toggleFullMap());
+    document.getElementById('btn-hud-pause').addEventListener('click', () => game.togglePause());
+    document.getElementById('btn-resume-match').addEventListener('click', () => game.togglePause());
+    document.getElementById('btn-quit-match').addEventListener('click', () => game.returnToLobby());
+    document.getElementById('btn-go-lobby').addEventListener('click', () => game.returnToLobby());
+
+    document.getElementById('sens-slider').addEventListener('input', (e) => {
+      profile.sensitivity = parseFloat(e.target.value);
+      document.getElementById('sens-val').textContent = profile.sensitivity.toFixed(1) + 'x';
+      saveProfile();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let lastFrameTime = performance.now();
+    let fpsFrames = 0;
+    let fpsTimer = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      fpsFrames++;
+      fpsTimer += dt;
+      if (fpsTimer >= 0.5) {
+        const fps = Math.round(fpsFrames / fpsTimer);
+        document.getElementById('hud-fps').textContent = fps + ' FPS';
+        document.getElementById('lobby-fps-tag').textContent = fps + ' FPS READY';
+        fpsFrames = 0;
+        fpsTimer = 0;
+      }
+
+      if (game.active) {
+        game.update(dt);
+      } else {
+        // Free Fire MAX Lobby Camera showcasing Hero atop Clock Tower Manor
+        camera.fov = 62;
+        camera.updateProjectionMatrix();
+        camera.position.set(0, 8.8, 4.4);
+        camera.lookAt(0, 7.9, 0);
+        if (showcaseMesh && !draggingShowcase) {
+          showcaseYaw += dt * 0.45;
+          showcaseMesh.rotation.y = showcaseYaw;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      applyLighting(profile.lightingMode);
+      applyTouchVisibility();
+      updateProfileUI();
+      renderHeroSelection();
+      rebuildShowcaseHero();
+      animate();
+    };
+  </script>
+</body>
+</html>
